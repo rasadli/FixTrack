@@ -1,8 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using FixTrack.Api.Validation;
 using FixTrack.Application.Common;
 using FixTrack.Domain.Cases;
+using FixTrack.Domain.Users;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 
@@ -11,6 +11,16 @@ namespace FixTrack.Api.Extensions;
 public static class ApiBehaviorExtensions
 {
     private const string InvalidBodyMessage = "The request body must be a valid JSON object.";
+
+    private static readonly Dictionary<string, string[]> EnumFields = new()
+    {
+        ["caseType"] = Enum.GetNames<CaseType>(),
+        ["status"] = Enum.GetNames<CaseStatus>(),
+        ["outcome"] = Enum.GetNames<CaseOutcome>(),
+        ["deviceCategory"] = Enum.GetNames<DeviceCategory>(),
+        ["decision"] = Enum.GetNames<ReviewDecision>(),
+        ["role"] = Enum.GetNames<UserRole>()
+    };
 
     // Keep JSON names camelCase and omit null response properties.
     public static IServiceCollection AddFixTrackApiBehavior(this IServiceCollection services)
@@ -35,7 +45,7 @@ public static class ApiBehaviorExtensions
             };
         });
 
-        services.AddControllers(options => options.Filters.Add<CaseRequestValidationFilter>()).AddJsonOptions(options =>
+        services.AddControllers().AddJsonOptions(options =>
         {
             options.JsonSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
             options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter(allowIntegerValues: false));
@@ -58,12 +68,9 @@ public static class ApiBehaviorExtensions
 
         if (field != "body" && detail.Contains("could not be converted", StringComparison.OrdinalIgnoreCase))
         {
-            return field switch
-            {
-                "caseType" => $"caseType must be one of: {string.Join(", ", Enum.GetNames<CaseType>())}.",
-                "status" => $"status must be one of: {string.Join(", ", Enum.GetNames<CaseStatus>())}.",
-                _ => $"{field} must be a string."
-            };
+            return EnumFields.TryGetValue(field, out var names)
+                ? $"{field} must be one of: {string.Join(", ", names)}."
+                : $"{field} has an invalid value.";
         }
 
         return InvalidBodyMessage;

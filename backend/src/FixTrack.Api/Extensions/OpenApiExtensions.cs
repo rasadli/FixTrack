@@ -1,14 +1,10 @@
 using System.Text.Json.Serialization;
-using FixTrack.Application.Security;
-using Microsoft.AspNetCore.OpenApi;
-using Microsoft.OpenApi;
 
 namespace FixTrack.Api.Extensions;
 
 public static class OpenApiExtensions
 {
     private const string DocumentUrl = "/openapi/v1.json";
-    private const string BearerSchemeId = "Bearer";
 
     public static IServiceCollection AddFixTrackOpenApi(this IServiceCollection services)
     {
@@ -19,23 +15,7 @@ public static class OpenApiExtensions
         services.AddOpenApi(options => options.AddDocumentTransformer((document, _, _) =>
         {
             document.Info.Title = "FixTrack API";
-            document.Info.Description = "Repair, warranty, and return case management (CSCI 3509, Assignment 2).";
-
-            document.Components ??= new OpenApiComponents();
-            document.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
-            document.Components.SecuritySchemes[BearerSchemeId] = new OpenApiSecurityScheme
-            {
-                Type = SecuritySchemeType.Http,
-                Scheme = "bearer",
-                Description = $"Mock token: {FixTrackClaims.UserAToken}, {FixTrackClaims.UserBToken} or {FixTrackClaims.AdminToken}."
-            };
-
-            document.Security ??= [];
-            document.Security.Add(new OpenApiSecurityRequirement
-            {
-                [new OpenApiSecuritySchemeReference(BearerSchemeId, document)] = []
-            });
-
+            document.Info.Description = "Repair, warranty, and return case management (CSCI 3509 final project).";
             return Task.CompletedTask;
         }));
 

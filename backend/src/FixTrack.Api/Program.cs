@@ -2,14 +2,13 @@ using FixTrack.Api.Extensions;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddFixTrackApiBehavior();
-builder.Services.AddMockAuthentication();
-builder.Services.AddCaseServices();
+builder.Services.AddFixTrackPersistence();
 builder.Services.AddFixTrackOpenApi();
 var app = builder.Build();
+await app.InitializeDatabaseAsync();
 app.UseFixTrackErrorHandling();
-app.UseAuthentication();
-app.UseAuthorization();
 app.MapFixTrackOpenApi();
 app.MapControllers();
+app.MapHealth();
 app.MapGreeting();
 app.Run();
