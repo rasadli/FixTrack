@@ -2,7 +2,10 @@ namespace FixTrack.Domain.Cases;
 
 public enum CaseStatus
 {
-    Open,
-    InProgress,
-    Completed
+    Received,
+    Diagnosing,
+    AwaitingParts,
+    InRepair,
+    ReadyForPickup,
+    Closed
 }
