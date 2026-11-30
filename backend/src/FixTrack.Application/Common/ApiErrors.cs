@@ -14,6 +14,12 @@ public static class ApiErrors
     public static ApiErrorResponse NotFound(string message) =>
         Create(ErrorCodes.NotFound, message);
 
+    public static ApiErrorResponse Conflict(string message) =>
+        Create(ErrorCodes.Conflict, message);
+
+    public static ApiErrorResponse TooManyRequests(string message) =>
+        Create(ErrorCodes.TooManyRequests, message);
+
     public static ApiErrorResponse MethodNotAllowed() =>
         Create(ErrorCodes.MethodNotAllowed, "The HTTP method is not allowed for this resource.");
 

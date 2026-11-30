@@ -40,6 +40,22 @@ To start again from an empty database: `docker rm -f fixtrack-postgres` and `doc
 - `GET /api/v1/auth/me` returns the signed-in user; `GET /api/v1/users?role=Technician` (FrontDesk, Manager) lists technicians.
 - Wrong passwords are counted across all accounts. 10 failures within 5 minutes send one `[SECURITY]` alert (now written to the log; Telegram later), then at most one more per 5 minutes.
 
+## Cases
+
+Endpoints and roles follow [`docs/API_V2.md`](../docs/API_V2.md). Details the contract leaves open:
+
+- **Create/edit body** (`POST /cases`, `PUT /cases/{id}`): `{ caseType, customer: { name, phone, email? }, deviceCategory, device, issueDescription, assignedTechnicianId? }`. `PUT` replaces all of these fields. Status only changes through `/status` and `/close`.
+- **Tracking codes** look like `FT-7Q2M`: four characters without 0/O/1/I.
+- **Phone numbers** are stored as `+994501234567` (spaces, dashes and brackets removed). Search also finds local input such as `050 123 45 67`.
+- **List** (`GET /cases`) returns rows without history or assessment: `id, trackingCode, caseType, status, customer, deviceCategory, device, assignedTechnician, createdAt, updatedAt, estimatedCompletionDate, isOverdue, needsReview`, newest first, 10 per page (max 50).
+- **Full case** responses always include every field, using `null` for empty ones, and add `needsReview`.
+- **Status rules:**
+  - Changing to the current status is a `400`.
+  - `Closed` is only reachable through `/close`.
+  - Moving to `ReadyForPickup` sets `completedAt`.
+  - A closed case can no longer be edited or change status: `409 CONFLICT`.
+- **Public tracking** hides a flagged estimate's cost until a manager approves it. It allows 30 requests per minute per address; more get `429 TOO_MANY_REQUESTS`.
+
 ## Demo accounts (development seed)
 
 Password for all: `FixTrack123!` (stored as a PBKDF2 hash).
@@ -64,6 +80,7 @@ The seed also creates seven cases: `FT-84A2` (diagnosing), `FT-3K9D` (warranty, 
 | `Jwt__LifetimeMinutes` | `480` | Token lifetime |
 | `Cors__AllowedOrigins__0`, `__1`, … | `http://localhost:5173`, `http://localhost:3000` | Frontend origins allowed to call the API |
 | `Security__FailedSignIns__Threshold` / `__WindowMinutes` | `10` / `5` | When the failed sign-in alert fires |
+| `RateLimiting__PublicTracking__PermitLimit` / `__WindowSeconds` | `30` / `60` | Public tracking lookups allowed per client address |
 | `ASPNETCORE_URLS` | `http://localhost:5072` | Set to `http://+:8080` in Docker |
 
 Without `JWT_SIGNING_KEY` in Development, the key changes on every restart, so sign in again after restarting the API.
