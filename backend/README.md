@@ -7,9 +7,9 @@ ASP.NET Core (.NET 10) API with PostgreSQL through EF Core (Npgsql). The API con
 | Project | Contents |
 |---|---|
 | `FixTrack.Domain` | Entities (`User`, `RepairCase`, `StatusChange`, `CaseAssessment`, `AiPrediction`, `ManagerReview`), enums, case rules (overdue, needs review, AI flag) |
-| `FixTrack.Application` | Response envelope and error types shared by the endpoints |
+| `FixTrack.Application` | Response envelope, error types, request/response records, failed sign-in monitor |
 | `FixTrack.Infrastructure` | `FixTrackDbContext`, table mappings, migrations, demo data seeder |
-| `FixTrack.Api` | Program, endpoints, configuration |
+| `FixTrack.Api` | Program, controllers, JWT setup (`Auth/`), configuration |
 | `tests/FixTrack.Tests` | xUnit tests; database tests run against a real PostgreSQL started by Testcontainers |
 
 ## Run locally
@@ -31,6 +31,15 @@ On startup the API applies migrations and, in Development, seeds demo data into 
 
 To start again from an empty database: `docker rm -f fixtrack-postgres` and `docker volume rm fixtrack-pgdata`.
 
+## Sign-in
+
+`POST /api/v1/auth/login` with `{ "email", "password" }` returns `{ token, expiresAt, user }`. Send the token as `Authorization: Bearer <token>` on every other `/api/v1` call (in Swagger: **Authorize**). Tokens last 8 hours.
+
+- Missing or invalid token → `401 UNAUTHORIZED`; signed in but wrong role → `403 FORBIDDEN`. Both use the usual error envelope.
+- All controller endpoints need a token unless marked `[AllowAnonymous]`. Use `[Authorize(Roles = RoleNames.FrontDeskOrManager)]` and the other constants in `Api/Auth/RoleNames.cs` for role rules.
+- `GET /api/v1/auth/me` returns the signed-in user; `GET /api/v1/users?role=Technician` (FrontDesk, Manager) lists technicians.
+- Wrong passwords are counted across all accounts. 10 failures within 5 minutes send one `[SECURITY]` alert (now written to the log; Telegram later), then at most one more per 5 minutes.
+
 ## Demo accounts (development seed)
 
 Password for all: `FixTrack123!` (stored as a PBKDF2 hash).
@@ -51,15 +60,28 @@ The seed also creates seven cases: `FT-84A2` (diagnosing), `FT-3K9D` (warranty, 
 | `ConnectionStrings__FixTrack` | Development: `localhost:55432` | PostgreSQL connection string |
 | `Database__MigrateOnStartup` | `true` | Apply pending migrations at startup |
 | `Database__SeedDemoData` | `true` in Development, `false` otherwise | Seed demo users and cases into an empty database |
+| `JWT_SIGNING_KEY` (or `Jwt__SigningKey`) | Development: random key per start | Secret for signing tokens, at least 32 characters. **Required outside Development**: the API refuses to start without it |
+| `Jwt__LifetimeMinutes` | `480` | Token lifetime |
+| `Cors__AllowedOrigins__0`, `__1`, … | `http://localhost:5173`, `http://localhost:3000` | Frontend origins allowed to call the API |
+| `Security__FailedSignIns__Threshold` / `__WindowMinutes` | `10` / `5` | When the failed sign-in alert fires |
 | `ASPNETCORE_URLS` | `http://localhost:5072` | Set to `http://+:8080` in Docker |
+
+Without `JWT_SIGNING_KEY` in Development, the key changes on every restart, so sign in again after restarting the API.
 
 Docker Compose example for the backend service:
 
 ```yaml
 environment:
   ConnectionStrings__FixTrack: "Host=postgres;Port=5432;Database=fixtrack;Username=fixtrack;Password=${POSTGRES_PASSWORD}"
+  JWT_SIGNING_KEY: "${JWT_SIGNING_KEY}"
   Database__SeedDemoData: "true"
   ASPNETCORE_URLS: "http://+:8080"
+```
+
+Generate a signing key for `.env` with:
+
+```powershell
+[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(48))
 ```
 
 ## Database changes

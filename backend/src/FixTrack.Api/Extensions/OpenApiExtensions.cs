@@ -1,10 +1,12 @@
 using System.Text.Json.Serialization;
+using Microsoft.OpenApi;
 
 namespace FixTrack.Api.Extensions;
 
 public static class OpenApiExtensions
 {
     private const string DocumentUrl = "/openapi/v1.json";
+    private const string BearerSchemeId = "Bearer";
 
     public static IServiceCollection AddFixTrackOpenApi(this IServiceCollection services)
     {
@@ -16,6 +18,24 @@ public static class OpenApiExtensions
         {
             document.Info.Title = "FixTrack API";
             document.Info.Description = "Repair, warranty, and return case management (CSCI 3509 final project).";
+
+            // Adds the Authorize button to Swagger UI.
+            document.Components ??= new OpenApiComponents();
+            document.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
+            document.Components.SecuritySchemes[BearerSchemeId] = new OpenApiSecurityScheme
+            {
+                Type = SecuritySchemeType.Http,
+                Scheme = "bearer",
+                BearerFormat = "JWT",
+                Description = "Sign in with POST /api/v1/auth/login and paste data.token here."
+            };
+
+            document.Security ??= [];
+            document.Security.Add(new OpenApiSecurityRequirement
+            {
+                [new OpenApiSecuritySchemeReference(BearerSchemeId, document)] = []
+            });
+
             return Task.CompletedTask;
         }));
 
@@ -30,7 +50,7 @@ public static class OpenApiExtensions
             return app;
         }
 
-        app.MapOpenApi();
+        app.MapOpenApi().AllowAnonymous();
         app.UseSwaggerUI(options =>
         {
             options.SwaggerEndpoint(DocumentUrl, "FixTrack API v1");
