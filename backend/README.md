@@ -56,6 +56,29 @@ Endpoints and roles follow [`docs/API_V2.md`](../docs/API_V2.md). Details the co
   - A closed case can no longer be edited or change status: `409 CONFLICT`.
 - **Public tracking** hides a flagged estimate's cost until a manager approves it. It allows 30 requests per minute per address; more get `429 TOO_MANY_REQUESTS`.
 
+## Assessment, AI estimate and manager review
+
+`PUT /cases/{id}/assessment` (Technician, Manager) takes this body:
+
+`{ diagnosis, repairNotes?, partsNeeded?: [], partsAvailable, estimatedCost, estimatedDays, estimatedCompletionDate?, explanation? }`
+
+1. The backend sends `POST /predict` to the AI service (see [`docs/AI_SERVICE_CONTRACT.md`](../docs/AI_SERVICE_CONTRACT.md)).
+   - `technicianOpenCases` is the assigned technician's count of cases not yet `ReadyForPickup` or `Closed`.
+2. If the cost or days fall outside the AI range, the estimate is **flagged** with reasons such as `COST_ABOVE_RANGE`.
+   - It is only saved with an `explanation` of at least 20 characters.
+   - Without one, the response is `400 VALIDATION_ERROR` on `explanation`, the message shows the AI range, and nothing is saved.
+3. If the AI service is down, slow (over 5 s) or returns a bad range, the assessment is saved anyway:
+   - `aiPrediction: null` and `flagged: false`;
+   - the message is "Assessment saved, but the AI estimate is unavailable."
+4. Other details:
+   - `estimatedCompletionDate` defaults to today + `estimatedDays`.
+   - Saving again replaces the assessment and removes an earlier manager review.
+
+`POST /cases/{id}/review` (Manager) takes `{ decision: "Approved" | "Rejected", note }`. It only works on a flagged estimate that has not been reviewed yet; otherwise it returns `409`.
+
+- **Approved:** the cost also appears on the public tracking page.
+- **Rejected:** the technician submits a new assessment.
+
 ## Demo accounts (development seed)
 
 Password for all: `FixTrack123!` (stored as a PBKDF2 hash).
@@ -81,6 +104,8 @@ The seed also creates seven cases: `FT-84A2` (diagnosing), `FT-3K9D` (warranty, 
 | `Cors__AllowedOrigins__0`, `__1`, … | `http://localhost:5173`, `http://localhost:3000` | Frontend origins allowed to call the API |
 | `Security__FailedSignIns__Threshold` / `__WindowMinutes` | `10` / `5` | When the failed sign-in alert fires |
 | `RateLimiting__PublicTracking__PermitLimit` / `__WindowSeconds` | `30` / `60` | Public tracking lookups allowed per client address |
+| `AiService__BaseUrl` | `http://localhost:8000` | AI service address; `http://ai-service:8000` in Docker Compose |
+| `AiService__TimeoutSeconds` | `5` | How long to wait for a prediction before saving without it |
 | `ASPNETCORE_URLS` | `http://localhost:5072` | Set to `http://+:8080` in Docker |
 
 Without `JWT_SIGNING_KEY` in Development, the key changes on every restart, so sign in again after restarting the API.
@@ -91,6 +116,7 @@ Docker Compose example for the backend service:
 environment:
   ConnectionStrings__FixTrack: "Host=postgres;Port=5432;Database=fixtrack;Username=fixtrack;Password=${POSTGRES_PASSWORD}"
   JWT_SIGNING_KEY: "${JWT_SIGNING_KEY}"
+  AiService__BaseUrl: "http://ai-service:8000"
   Database__SeedDemoData: "true"
   ASPNETCORE_URLS: "http://+:8080"
 ```

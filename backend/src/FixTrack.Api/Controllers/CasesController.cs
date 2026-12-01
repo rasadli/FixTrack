@@ -13,7 +13,7 @@ namespace FixTrack.Api.Controllers;
 [Route("api/v1/cases")]
 [Produces("application/json")]
 [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
-public sealed class CasesController(ICaseService cases) : ControllerBase
+public sealed class CasesController(ICaseService cases, IAssessmentService assessments) : ControllerBase
 {
     private const int DefaultPage = 1;
     private const int DefaultPerPage = 10;
@@ -119,12 +119,44 @@ public sealed class CasesController(ICaseService cases) : ControllerBase
     public async Task<IActionResult> Close(Guid id, CloseCaseRequest request, CancellationToken cancellationToken) =>
         ToActionResult(await cases.CloseAsync(id, request, CurrentUserId, cancellationToken), "Case closed.");
 
+    // FR-04, FR-09–12: asks the AI service for a range; an estimate outside it needs an explanation and is flagged.
+    [HttpPut("{id:guid}/assessment")]
+    [Authorize(Roles = RoleNames.TechnicianOrManager)]
+    [Consumes("application/json")]
+    [ProducesResponseType<ApiResponse<CaseResponse>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> SaveAssessment(Guid id, AssessmentRequest request, CancellationToken cancellationToken) =>
+        ToActionResult(await assessments.SaveAssessmentAsync(id, request, CurrentUserId, cancellationToken));
+
+    // FR-13: a manager approves or rejects a flagged estimate.
+    [HttpPost("{id:guid}/review")]
+    [Authorize(Roles = RoleNames.Manager)]
+    [Consumes("application/json")]
+    [ProducesResponseType<ApiResponse<CaseResponse>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Review(Guid id, ReviewRequest request, CancellationToken cancellationToken) =>
+        ToActionResult(await assessments.ReviewAsync(id, request, CurrentUserId, cancellationToken));
+
     // Every action here requires a token, so the id claim is always present.
     private Guid CurrentUserId => User.GetUserId() ?? throw new InvalidOperationException("Signed-in user has no id claim.");
 
     private IActionResult ToActionResult(CaseResult<CaseResponse> result, string message) => result.Kind switch
     {
         CaseResultKind.Ok => Ok(ApiResponses.Ok(message, result.Value)),
+        CaseResultKind.NotFound => CaseNotFound(),
+        CaseResultKind.Invalid => BadRequest(ApiErrors.Validation(result.Errors)),
+        _ => Conflict(ApiErrors.Conflict(result.Message!))
+    };
+
+    private IActionResult ToActionResult(CaseResult<CaseChange> result) => result.Kind switch
+    {
+        CaseResultKind.Ok => Ok(ApiResponses.Ok(result.Value!.Message, result.Value.Case)),
         CaseResultKind.NotFound => CaseNotFound(),
         CaseResultKind.Invalid => BadRequest(ApiErrors.Validation(result.Errors)),
         _ => Conflict(ApiErrors.Conflict(result.Message!))

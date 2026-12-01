@@ -11,7 +11,9 @@ public sealed class PostgresFixture : IAsyncLifetime
     public string NewDatabaseConnectionString() =>
         new NpgsqlConnectionStringBuilder(_container.GetConnectionString())
         {
-            Database = $"fixtrack_test_{Guid.NewGuid():N}"
+            Database = $"fixtrack_test_{Guid.NewGuid():N}",
+            // Every test has its own database; pooled idle connections would add up past PostgreSQL's 100-connection limit.
+            Pooling = false
         }.ConnectionString;
 
     public FixTrackApiFactory CreateFactory(bool seedDemoData = true) => new()
