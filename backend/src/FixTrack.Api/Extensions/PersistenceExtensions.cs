@@ -1,4 +1,6 @@
+using FixTrack.Application.Cases;
 using FixTrack.Domain.Users;
+using FixTrack.Infrastructure.Cases;
 using FixTrack.Infrastructure.Persistence;
 using FixTrack.Infrastructure.Persistence.Seeding;
 using Microsoft.AspNetCore.Identity;
@@ -14,6 +16,7 @@ public static class PersistenceExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
         services.AddScoped<DatabaseSeeder>();
+        services.AddScoped<ICaseService, CaseService>();
 
         // The connection string is read when the context is created, so tests and Docker can override it.
         services.AddDbContext<FixTrackDbContext>((provider, options) =>
