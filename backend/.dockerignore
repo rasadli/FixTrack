@@ -1,0 +1,9 @@
+**/bin/
+**/obj/
+**/.vs/
+**/*.user
+**/TestResults/
+tests/
+.dockerignore
+Dockerfile
+README.md

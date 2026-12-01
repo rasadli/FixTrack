@@ -31,6 +31,24 @@ On startup the API applies migrations and, in Development, seeds demo data into 
 
 To start again from an empty database: `docker rm -f fixtrack-postgres` and `docker volume rm fixtrack-pgdata`.
 
+## Docker image
+
+`backend/Dockerfile` builds the API into a small runtime image:
+
+- it listens on port 8080 and runs as a non-root user;
+- it applies migrations on startup;
+- its Docker health check calls `/health`;
+- it runs in Production, so `JWT_SIGNING_KEY` must be set and Swagger is off.
+
+```powershell
+docker build -t fixtrack-backend backend
+```
+```powershell
+docker run --rm -p 8080:8080 -e "ConnectionStrings__FixTrack=Host=host.docker.internal;Port=55432;Database=fixtrack;Username=fixtrack;Password=fixtrack_dev" -e JWT_SIGNING_KEY=local-dev-signing-key-0123456789abcdef -e Database__SeedDemoData=true fixtrack-backend
+```
+
+`host.docker.internal` reaches the development database on the host. In Docker Compose, use `Host=postgres;Port=5432` instead (see the example below).
+
 ## Sign-in
 
 `POST /api/v1/auth/login` with `{ "email", "password" }` returns `{ token, expiresAt, user }`. Send the token as `Authorization: Bearer <token>` on every other `/api/v1` call (in Swagger: **Authorize**). Tokens last 8 hours.
@@ -78,6 +96,27 @@ Endpoints and roles follow [`docs/API_V2.md`](../docs/API_V2.md). Details the co
 
 - **Approved:** the cost also appears on the public tracking page.
 - **Rejected:** the technician submits a new assessment.
+
+## Manager dashboard
+
+`GET /api/v1/dashboard` (Manager) returns:
+
+```json
+{
+  "counts": { "open": 6, "overdue": 1, "needsReview": 1,
+              "byStatus": { "Received": 1, "Diagnosing": 1, "AwaitingParts": 2, "InRepair": 2, "ReadyForPickup": 0, "Closed": 1 } },
+  "overdue": [ ...cases ], "needsReview": [ ...cases ], "recent": [ ...cases ]
+}
+```
+
+- **Lists:** the items use the same row shape as `GET /cases`.
+  - `overdue`: most overdue first, up to 20.
+  - `needsReview`: waiting longest first, up to 20.
+  - `recent`: the 10 most recently created or changed cases.
+- **Counts:** `open` is every case that is not `Closed`. `byStatus` always lists all six statuses and is an addition to the contract, meant for a chart.
+- **Closed cases never need review.** This applies to the dashboard, the case list and the full case.
+
+The demo cases' dates are relative to when the database was seeded. On an older dev database, more cases become overdue over time; recreate it to reset them.
 
 ## Demo accounts (development seed)
 

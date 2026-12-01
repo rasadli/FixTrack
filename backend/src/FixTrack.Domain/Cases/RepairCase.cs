@@ -52,7 +52,8 @@ public sealed class RepairCase
 
     public List<StatusChange> StatusHistory { get; init; } = [];
 
-    public bool NeedsReview => Assessment is { Flagged: true } && Review is null;
+    // A closed case can no longer be reviewed, so it never waits for review.
+    public bool NeedsReview => Assessment is { Flagged: true } && Review is null && Status != CaseStatus.Closed;
 
     public bool IsOverdue(DateOnly today) =>
         EstimatedCompletionDate < today && Status is not (CaseStatus.ReadyForPickup or CaseStatus.Closed);
