@@ -31,6 +31,24 @@ On startup the API applies migrations and, in Development, seeds demo data into 
 
 To start again from an empty database: `docker rm -f fixtrack-postgres` and `docker volume rm fixtrack-pgdata`.
 
+## Docker image
+
+`backend/Dockerfile` builds the API into a small runtime image:
+
+- it listens on port 8080 and runs as a non-root user;
+- it applies migrations on startup;
+- its Docker health check calls `/health`;
+- it runs in Production, so `JWT_SIGNING_KEY` must be set and Swagger is off.
+
+```powershell
+docker build -t fixtrack-backend backend
+```
+```powershell
+docker run --rm -p 8080:8080 -e "ConnectionStrings__FixTrack=Host=host.docker.internal;Port=55432;Database=fixtrack;Username=fixtrack;Password=fixtrack_dev" -e JWT_SIGNING_KEY=local-dev-signing-key-0123456789abcdef -e Database__SeedDemoData=true fixtrack-backend
+```
+
+`host.docker.internal` reaches the development database on the host. In Docker Compose, use `Host=postgres;Port=5432` instead (see the example below).
+
 ## Sign-in
 
 `POST /api/v1/auth/login` with `{ "email", "password" }` returns `{ token, expiresAt, user }`. Send the token as `Authorization: Bearer <token>` on every other `/api/v1` call (in Swagger: **Authorize**). Tokens last 8 hours.
