@@ -3,6 +3,7 @@ using FixTrack.Api.Extensions;
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddFixTrackApiBehavior();
 builder.Services.AddFixTrackPersistence();
+builder.Services.AddFixTrackAiService();
 builder.Services.AddFixTrackAuth();
 builder.Services.AddFixTrackRateLimiting();
 builder.Services.AddFixTrackOpenApi();

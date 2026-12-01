@@ -37,7 +37,9 @@ public sealed class FixTrackApiFactory : WebApplicationFactory<Program>
             ["ConnectionStrings:FixTrack"] = ConnectionString,
             ["Database:MigrateOnStartup"] = MigrateOnStartup.ToString(),
             ["Database:SeedDemoData"] = SeedDemoData.ToString(),
-            ["Jwt:SigningKey"] = JwtSigningKey
+            ["Jwt:SigningKey"] = JwtSigningKey,
+            // Nothing listens here, so the real AI client fails fast unless a test replaces it.
+            ["AiService:BaseUrl"] = "http://127.0.0.1:1"
         };
         foreach (var (key, value) in Settings)
         {

@@ -17,6 +17,7 @@ public static class PersistenceExtensions
         services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
         services.AddScoped<DatabaseSeeder>();
         services.AddScoped<ICaseService, CaseService>();
+        services.AddScoped<IAssessmentService, AssessmentService>();
 
         // The connection string is read when the context is created, so tests and Docker can override it.
         services.AddDbContext<FixTrackDbContext>((provider, options) =>
