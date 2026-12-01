@@ -50,6 +50,13 @@ public static class ErrorHandlingExtensions
         return app;
     }
 
+    // Also used by the JWT handler, which writes 401/403 itself instead of going through MVC.
+    public static Task WriteApiErrorAsync(this HttpResponse response, int statusCode, ApiErrorResponse error)
+    {
+        response.StatusCode = statusCode;
+        return WriteError(response.HttpContext, error);
+    }
+
     private static Task WriteError(HttpContext context, ApiErrorResponse error)
     {
         context.Response.ContentType = "application/json; charset=utf-8";

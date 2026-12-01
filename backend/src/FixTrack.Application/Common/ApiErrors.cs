@@ -8,6 +8,9 @@ public static class ApiErrors
     public static ApiErrorResponse Unauthorized(string message) =>
         Create(ErrorCodes.Unauthorized, message);
 
+    public static ApiErrorResponse Forbidden(string message) =>
+        Create(ErrorCodes.Forbidden, message);
+
     public static ApiErrorResponse NotFound(string message) =>
         Create(ErrorCodes.NotFound, message);
 
