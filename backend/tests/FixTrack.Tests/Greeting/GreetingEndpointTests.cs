@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using FixTrack.Tests.Infrastructure;
 
 namespace FixTrack.Tests.Greeting;
@@ -10,7 +11,12 @@ public sealed class GreetingEndpointTests(FixTrackApiFactory factory) : IClassFi
     [InlineData("nope")]
     public async Task Greeting_IsAccessibleWithoutAValidToken(string? token)
     {
-        using var client = factory.CreateClientAs(token);
+        using var client = factory.CreateClient();
+        if (token is not null)
+        {
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        }
+
         using var response = await client.GetAsync("/api/v1/greeting");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);

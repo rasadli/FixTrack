@@ -1,43 +1,28 @@
-using System.Net.Http.Headers;
-using FixTrack.Application.Security;
-using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.AspNetCore.TestHost;
-using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Configuration;
 
 namespace FixTrack.Tests.Infrastructure;
 
+// Without settings the app starts with no reachable database, which is enough for endpoints that never touch it.
 public sealed class FixTrackApiFactory : WebApplicationFactory<Program>
 {
-    public HttpClient CreateClientAs(string? token)
-    {
-        var client = CreateClient();
-        if (token is not null)
-        {
-            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        }
+    public const string UnreachableConnectionString =
+        "Host=127.0.0.1;Port=1;Database=none;Username=none;Password=none;Timeout=2";
 
-        return client;
-    }
+    public string ConnectionString { get; init; } = UnreachableConnectionString;
+
+    public bool MigrateOnStartup { get; init; }
+
+    public bool SeedDemoData { get; init; }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.ConfigureTestServices(services =>
+        builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            services.AddAuthentication();
-
-            // Fall back to TestAuthHandler only when the app has no real MockBearer scheme.
-            services.PostConfigure<AuthenticationOptions>(options =>
-            {
-                if (options.SchemeMap.ContainsKey(FixTrackClaims.SchemeName))
-                {
-                    return;
-                }
-
-                options.AddScheme(FixTrackClaims.SchemeName, scheme => scheme.HandlerType = typeof(TestAuthHandler));
-                options.DefaultScheme ??= FixTrackClaims.SchemeName;
-            });
-        });
+            ["ConnectionStrings:FixTrack"] = ConnectionString,
+            ["Database:MigrateOnStartup"] = MigrateOnStartup.ToString(),
+            ["Database:SeedDemoData"] = SeedDemoData.ToString()
+        }));
     }
 }
