@@ -67,20 +67,7 @@ public sealed class CaseService(FixTrackDbContext db, TimeProvider timeProvider)
             .OrderByDescending(c => c.CreatedAt).ThenBy(c => c.Id)
             .Skip((filter.Page - 1) * filter.PerPage)
             .Take(filter.PerPage)
-            .Select(c => new CaseSummaryResponse(
-                c.Id,
-                c.TrackingCode,
-                c.CaseType,
-                c.Status,
-                new CustomerResponse(c.CustomerName, c.CustomerPhone, c.CustomerEmail),
-                c.DeviceCategory,
-                c.Device,
-                c.AssignedTechnician == null ? null : new PersonRef(c.AssignedTechnician.Id, c.AssignedTechnician.Name),
-                c.CreatedAt,
-                c.UpdatedAt,
-                c.EstimatedCompletionDate,
-                c.EstimatedCompletionDate < today && c.Status != CaseStatus.ReadyForPickup && c.Status != CaseStatus.Closed,
-                c.Assessment != null && c.Assessment.Flagged && c.Review == null))
+            .Select(CaseQueries.Summary(today))
             .ToListAsync(cancellationToken);
 
         return (items, total);

@@ -28,7 +28,7 @@ public sealed class CaseRulesTests
     }
 
     [Fact]
-    public void NeedsReview_OnlyForFlaggedAssessmentWithoutReview()
+    public void NeedsReview_OnlyForOpenCaseWithFlaggedAssessmentAndNoReview()
     {
         var notAssessed = NewCase(CaseStatus.Diagnosing);
         var inRange = NewCase(CaseStatus.InRepair);
@@ -38,11 +38,14 @@ public sealed class CaseRulesTests
         var reviewed = NewCase(CaseStatus.InRepair);
         reviewed.Assessment = Assessment(flagged: true);
         reviewed.Review = new ManagerReview { Decision = ReviewDecision.Approved, Note = "OK." };
+        var closed = NewCase(CaseStatus.Closed);
+        closed.Assessment = Assessment(flagged: true);
 
         Assert.False(notAssessed.NeedsReview);
         Assert.False(inRange.NeedsReview);
         Assert.True(flagged.NeedsReview);
         Assert.False(reviewed.NeedsReview);
+        Assert.False(closed.NeedsReview);
     }
 
     [Theory]

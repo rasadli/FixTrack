@@ -79,6 +79,27 @@ Endpoints and roles follow [`docs/API_V2.md`](../docs/API_V2.md). Details the co
 - **Approved:** the cost also appears on the public tracking page.
 - **Rejected:** the technician submits a new assessment.
 
+## Manager dashboard
+
+`GET /api/v1/dashboard` (Manager) returns:
+
+```json
+{
+  "counts": { "open": 6, "overdue": 1, "needsReview": 1,
+              "byStatus": { "Received": 1, "Diagnosing": 1, "AwaitingParts": 2, "InRepair": 2, "ReadyForPickup": 0, "Closed": 1 } },
+  "overdue": [ ...cases ], "needsReview": [ ...cases ], "recent": [ ...cases ]
+}
+```
+
+- **Lists:** the items use the same row shape as `GET /cases`.
+  - `overdue`: most overdue first, up to 20.
+  - `needsReview`: waiting longest first, up to 20.
+  - `recent`: the 10 most recently created or changed cases.
+- **Counts:** `open` is every case that is not `Closed`. `byStatus` always lists all six statuses and is an addition to the contract, meant for a chart.
+- **Closed cases never need review.** This applies to the dashboard, the case list and the full case.
+
+The demo cases' dates are relative to when the database was seeded. On an older dev database, more cases become overdue over time; recreate it to reset them.
+
 ## Demo accounts (development seed)
 
 Password for all: `FixTrack123!` (stored as a PBKDF2 hash).
