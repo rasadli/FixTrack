@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Alert, Box, Button, Card, Stack, TextField, Typography } from '@mui/material'
-import { Navigate } from 'react-router'
+import { Link, Navigate } from 'react-router'
 import { ApiError } from '../api/client'
 import type { FieldError } from '../api/types'
 import { useAuth } from './AuthContext'
@@ -91,6 +91,9 @@ export function LoginPage() {
           />
           <Button type="submit" variant="contained" size="large" disabled={pending}>
             {pending ? 'Signing in…' : 'Sign in'}
+          </Button>
+          <Button component={Link} to="/track" sx={{ alignSelf: 'flex-start', px: 0 }}>
+            Track a case
           </Button>
         </Stack>
       </Card>

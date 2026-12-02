@@ -44,8 +44,18 @@ export function CaseSelect({ label, name, options, defaultValue = '', emptyLabel
   )
 }
 
-export function QueryFeedback({ loading, error, retry }: { loading: boolean; error?: string; retry: () => void }) {
-  if (loading) return <LinearProgress aria-label="Loading cases" />
+export function QueryFeedback({
+  loading,
+  error,
+  retry,
+  loadingLabel = 'Loading cases',
+}: {
+  loading: boolean
+  error?: string
+  retry: () => void
+  loadingLabel?: string
+}) {
+  if (loading) return <LinearProgress aria-label={loadingLabel} />
   if (!error) return null
   return (
     <Alert severity="error" action={<Button color="inherit" onClick={retry}>Retry</Button>}>

@@ -3,8 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, expect, it, vi } from 'vitest'
 import { App } from '../App'
-import type { AssessmentResponse, CaseResponse, Role, UserResponse } from '../api/types'
-import { AuthProvider } from '../auth/AuthProvider'
+import type { AssessmentResponse, CaseResponse, DashboardResponse, Role, UserResponse } from '../api/types'
 
 const technician: UserResponse = { id: 'tech-id', name: 'Demo Technician', email: 'tech@example.test', role: 'Technician' }
 const record: CaseResponse = {
@@ -80,7 +79,7 @@ function renderCases(path: string, role: Role, handler: (url: URL, options: Requ
   vi.stubGlobal('fetch', fetchApi)
   render(
     <MemoryRouter initialEntries={[path]}>
-      <AuthProvider><App /></AuthProvider>
+      <App />
     </MemoryRouter>,
   )
   return fetchApi
@@ -365,4 +364,34 @@ it.each([
   expect(screen.queryByRole('button', { name: 'Edit assessment' })).toBeNull()
   expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull()
   expect(screen.queryByRole('button', { name: 'Reject' })).toBeNull()
+})
+
+it('shows manager dashboard counts and status totals from the server and links to case details', async () => {
+  const dashboard: DashboardResponse = {
+    counts: {
+      open: 8,
+      overdue: 0,
+      needsReview: 1,
+      byStatus: { Received: 2, Diagnosing: 3, AwaitingParts: 1, InRepair: 1, ReadyForPickup: 1, Closed: 2 },
+    },
+    overdue: [],
+    needsReview: [{ ...record, isOverdue: false }],
+    recent: [{ ...record, isOverdue: false }],
+  }
+  const fetchApi = renderCases('/dashboard', 'Manager', (url) => url.pathname.endsWith('/dashboard') ? ok(dashboard) : ok(record))
+  const user = userEvent.setup()
+
+  expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeTruthy()
+  const counts = within(await screen.findByLabelText('Case counts'))
+  expect(counts.getByText('Open cases').nextElementSibling?.textContent).toBe('8')
+  expect(counts.getByText('Overdue').nextElementSibling?.textContent).toBe('0')
+  expect(counts.getByText('Needs review').nextElementSibling?.textContent).toBe('1')
+  expect(screen.getByText('Diagnosing').closest('li')?.textContent).toBe('Diagnosing3')
+  expect(screen.getByText('No overdue cases.')).toBeTruthy()
+  expect(within(screen.getByRole('region', { name: 'Cases needing review' })).getByRole('link', { name: record.trackingCode })).toBeTruthy()
+  const dashboardRequest = fetchApi.mock.calls.find(([url]) => url.endsWith('/dashboard'))
+  expect(new Headers(dashboardRequest?.[1].headers).get('Authorization')).toBe('Bearer test-token')
+
+  await user.click(within(screen.getByRole('region', { name: 'Recent cases' })).getByRole('link', { name: record.trackingCode }))
+  expect(await screen.findByRole('heading', { name: record.trackingCode })).toBeTruthy()
 })
