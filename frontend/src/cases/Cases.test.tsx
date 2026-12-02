@@ -156,7 +156,9 @@ it('maps API validation to the customer field and shows the generated tracking c
   const feedback = await screen.findByText('Check the customer phone number.')
   expect(phone.getAttribute('aria-describedby')).toBe(feedback.id)
   await user.click(create)
-  expect((await screen.findByRole('alert')).textContent).toContain(record.trackingCode)
+  const confirmation = await screen.findByText(`Case created. Give the customer tracking code ${record.trackingCode}.`)
+  expect(confirmation.closest('[role="status"]')).toBeTruthy()
+  expect(await screen.findByRole('heading', { name: record.trackingCode })).toBeTruthy()
   expect(sent[1]).toEqual({
     caseType: record.caseType,
     customer: { name: record.customer.name, phone: '+994 (50) 123-45-67', email: null },
@@ -184,6 +186,29 @@ it('prefills edit and sends null when a technician is removed', async () => {
 
   expect(await screen.findByRole('heading', { name: record.trackingCode })).toBeTruthy()
   expect(put).toMatchObject({ assignedTechnicianId: null })
+})
+
+it('delivers a save conflict in a dismissible snackbar and keeps the form values', async () => {
+  const message = 'A closed case cannot be edited.'
+  renderCases(`/cases/${record.id}/edit`, 'Manager', (url, options) => {
+    if (url.pathname === '/api/v1/users') return ok([technician])
+    if (options.method === 'PUT') {
+      return Response.json({ success: false, error: { code: 'CONFLICT', message } }, { status: 409 })
+    }
+    return ok(record)
+  })
+  const user = userEvent.setup()
+  const device = await screen.findByRole('textbox', { name: 'Device' }) as HTMLInputElement
+  await user.clear(device)
+  await user.type(device, 'Updated device name')
+  await user.click(screen.getByRole('button', { name: 'Save changes' }))
+
+  const alert = await screen.findByRole('alert')
+  expect(alert.textContent).toContain(message)
+  expect(screen.getByRole('heading', { name: 'Edit case' })).toBeTruthy()
+  expect(device.value).toBe('Updated device name')
+  await user.click(within(alert).getByRole('button', { name: 'Dismiss notification' }))
+  await waitFor(() => expect(screen.queryByText(message)).toBeNull())
 })
 
 it('updates the case after a status change, closes it, and asks for confirmation before deleting it', async () => {

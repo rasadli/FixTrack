@@ -7,6 +7,7 @@ import { useAuth } from './auth/AuthContext'
 import { AuthProvider } from './auth/AuthProvider'
 import { LoginPage } from './auth/LoginPage'
 import { caseEditorRoles } from './cases/caseFields'
+import { FeedbackProvider } from './feedback/FeedbackProvider'
 
 const CaseDetailPage = lazy(() => import('./cases/CaseDetailPage'))
 const CaseFormPage = lazy(() => import('./cases/CaseFormPage'))
@@ -62,7 +63,7 @@ export function App() {
       <Route element={<AuthProvider><SessionGate /></AuthProvider>}>
         <Route path="/login" element={<LoginPage />} />
         <Route element={<RequireAuth />}>
-          <Route element={<AppShell />}>
+          <Route element={<FeedbackProvider><AppShell /></FeedbackProvider>}>
             <Route index element={<Navigate to="/cases" replace />} />
             <Route path="/cases" element={<CaseListPage />} />
             <Route path="/cases/:id" element={<CaseDetailPage />} />

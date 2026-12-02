@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Alert, Box, Button, Paper, Stack, Typography } from '@mui/material'
+import { Box, Button, Paper, Stack, Typography } from '@mui/material'
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router'
 import type { ApiResult, CaseResponse } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
+import { useFeedback } from '../feedback/FeedbackContext'
 import { CaseActionDialog } from './CaseActionDialog'
 import type { CaseAction } from './CaseActionDialog'
 import { CaseAssessmentSection } from './CaseAssessmentSection'
@@ -32,40 +33,35 @@ function CaseFacts({ heading, facts }: { heading: string; facts: [string, string
 function CaseDetails({ id }: { id: string }) {
   const auth = useAuth()
   const navigate = useNavigate()
+  const notify = useFeedback()
   const { state } = useLocation()
   const { result, replace, ...feedback } = useApiQuery<CaseResponse>(casePath(id))
-  const assessmentMutation = useCaseMutation()
+  const assessmentMutation = useCaseMutation({ toastRequestErrors: true })
   const [action, setAction] = useState<CaseAction>()
-  const [actionMessage, setActionMessage] = useState<string>()
 
   const record = result?.data
   const role = auth.status === 'signed-in' ? auth.user.role : undefined
   const canEdit = role && caseEditorRoles.includes(role)
   const canDelete = role === 'Manager'
   const open = record?.status !== 'Closed'
-  const message: unknown = actionMessage ?? state?.caseMessage
-  const createdCode: unknown = actionMessage ? undefined : state?.createdTrackingCode
+  const createdCode: unknown = state?.createdTrackingCode
+  const heading = record?.trackingCode ?? (typeof createdCode === 'string' ? createdCode : 'Case details')
 
   function showUpdate(updated: ApiResult<CaseResponse>) {
     replace(updated)
-    setActionMessage(updated.message)
     setAction(undefined)
+    notify(updated.message)
   }
 
   function showDeletion(message: string) {
-    navigate('/cases', { replace: true, state: { caseMessage: message } })
+    notify(message)
+    navigate('/cases', { replace: true })
   }
 
   return (
     <Stack spacing={2.5}>
       <Button component={Link} to="/cases" sx={{ alignSelf: 'flex-start' }}>Back to cases</Button>
-      <Typography component="h1" variant="h4" fontWeight={700}>{record?.trackingCode ?? 'Case details'}</Typography>
-      {typeof message === 'string' && (
-        <Alert severity="success">
-          {message}
-          {typeof createdCode === 'string' && <> Give the customer tracking code <strong>{createdCode}</strong>.</>}
-        </Alert>
-      )}
+      <Typography component="h1" variant="h4" fontWeight={700}>{heading}</Typography>
       <QueryFeedback {...feedback} />
       {record && (
         <>

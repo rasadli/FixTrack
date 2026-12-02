@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ApiError } from '../api/client'
 import type { FieldError } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
+import { useFeedback } from '../feedback/FeedbackContext'
 
 interface ActionProblem {
   message: string
@@ -9,8 +10,9 @@ interface ActionProblem {
   status?: number
 }
 
-export function useCaseMutation() {
+export function useCaseMutation({ toastRequestErrors = false } = {}) {
   const { request } = useAuth()
+  const notify = useFeedback()
   const active = useRef<AbortController | null>(null)
   const [pending, setPending] = useState(false)
   const [problem, setProblem] = useState<ActionProblem>()
@@ -29,9 +31,14 @@ export function useCaseMutation() {
       if (!controller.signal.aborted) return result
     } catch (error) {
       if (!controller.signal.aborted) {
-        setProblem(error instanceof ApiError
+        const problem = error instanceof ApiError
           ? { message: error.message, details: error.details, status: error.status }
-          : { message: 'The case action could not be completed.', details: [] })
+          : { message: 'The case action could not be completed.', details: [] }
+        if (toastRequestErrors && problem.details.length === 0) {
+          notify(problem.message, 'error')
+        } else {
+          setProblem(problem)
+        }
       }
     } finally {
       active.current = null

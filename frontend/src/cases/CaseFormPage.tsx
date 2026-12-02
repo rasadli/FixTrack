@@ -2,6 +2,7 @@ import type { FormEvent } from 'react'
 import { Alert, Box, Button, Paper, Stack, TextField, Typography } from '@mui/material'
 import { Link, useNavigate, useParams } from 'react-router'
 import type { CaseRequest, CaseResponse, CaseType, DeviceCategory, FieldError, UserResponse } from '../api/types'
+import { useFeedback } from '../feedback/FeedbackContext'
 import { casePath, caseTypeLabels, deviceCategoryLabels, fieldMessage, formText } from './caseFields'
 import { ActionError, CaseSelect, QueryFeedback } from './CaseUi'
 import { useApiQuery } from './useApiQuery'
@@ -38,7 +39,8 @@ function validateCase(body: CaseRequest) {
 
 function CaseForm({ record, technicians }: { record?: CaseResponse; technicians: UserResponse[] }) {
   const navigate = useNavigate()
-  const { pending, problem, setProblem, submit } = useCaseMutation()
+  const notify = useFeedback()
+  const { pending, problem, setProblem, submit } = useCaseMutation({ toastRequestErrors: true })
   const assignmentOptions = technicians.map(({ id, name }) => [id, name] as const)
   const assigned = record?.assignedTechnician
   if (assigned && !technicians.some(({ id }) => id === assigned.id)) {
@@ -78,14 +80,16 @@ function CaseForm({ record, technicians }: { record?: CaseResponse; technicians:
     const result = await submit<CaseResponse>(returnPath, record ? 'PUT' : 'POST', body)
     if (!result) return
 
+    const trackingCode = record ? undefined : result.data.trackingCode
+    notify(trackingCode ? `${result.message} Give the customer tracking code ${trackingCode}.` : result.message)
     navigate(casePath(result.data.id), {
       replace: true,
-      state: { caseMessage: result.message, createdTrackingCode: record ? undefined : result.data.trackingCode },
+      state: trackingCode ? { createdTrackingCode: trackingCode } : undefined,
     })
   }
 
   return (
-    <Paper variant="outlined" component="form" onSubmit={save} noValidate sx={{ p: { xs: 2, sm: 3 } }}>
+    <Paper variant="outlined" component="form" onSubmit={save} noValidate aria-busy={pending} sx={{ p: { xs: 2, sm: 3 } }}>
       <Stack spacing={2.5}>
         {problem && <ActionError {...problem} fields={formFields} />}
         <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' } }}>
