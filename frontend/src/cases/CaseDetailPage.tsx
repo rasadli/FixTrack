@@ -5,11 +5,13 @@ import type { ApiResult, CaseResponse } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import { CaseActionDialog } from './CaseActionDialog'
 import type { CaseAction } from './CaseActionDialog'
+import { CaseAssessmentSection } from './CaseAssessmentSection'
 import {
   caseEditorRoles, casePath, deviceCategoryLabels, formatDate, formatDateTime, outcomeLabels, statusLabels,
 } from './caseFields'
 import { CaseStatusBadges, QueryFeedback } from './CaseUi'
 import { useApiQuery } from './useApiQuery'
+import { useCaseMutation } from './useCaseMutation'
 
 function CaseFacts({ heading, facts }: { heading: string; facts: [string, string][] }) {
   return (
@@ -32,6 +34,7 @@ function CaseDetails({ id }: { id: string }) {
   const navigate = useNavigate()
   const { state } = useLocation()
   const { result, replace, ...feedback } = useApiQuery<CaseResponse>(casePath(id))
+  const assessmentMutation = useCaseMutation()
   const [action, setAction] = useState<CaseAction>()
   const [actionMessage, setActionMessage] = useState<string>()
 
@@ -69,10 +72,10 @@ function CaseDetails({ id }: { id: string }) {
           <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'flex-start', sm: 'center' }} gap={1.5}>
             <CaseStatusBadges record={record} />
             <Stack direction="row" gap={0.75} flexWrap="wrap">
-              {open && <Button variant="outlined" onClick={() => setAction('status')}>Change status</Button>}
-              {open && canEdit && <Button component={Link} to={`${casePath(id)}/edit`}>Edit case</Button>}
-              {open && canEdit && <Button onClick={() => setAction('close')}>Close case</Button>}
-              {canDelete && <Button color="error" onClick={() => setAction('delete')}>Delete case</Button>}
+              {open && <Button variant="outlined" disabled={assessmentMutation.pending} onClick={() => setAction('status')}>Change status</Button>}
+              {open && canEdit && <Button component={Link} to={`${casePath(id)}/edit`} disabled={assessmentMutation.pending}>Edit case</Button>}
+              {open && canEdit && <Button disabled={assessmentMutation.pending} onClick={() => setAction('close')}>Close case</Button>}
+              {canDelete && <Button color="error" disabled={assessmentMutation.pending} onClick={() => setAction('delete')}>Delete case</Button>}
             </Stack>
           </Stack>
 
@@ -98,6 +101,8 @@ function CaseDetails({ id }: { id: string }) {
             <Typography component="h2" variant="h6">Reported issue</Typography>
             <Typography sx={{ mt: 1, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{record.issueDescription}</Typography>
           </Paper>
+
+          <CaseAssessmentSection record={record} role={role} mutation={assessmentMutation} onUpdate={replace} />
 
           <Paper component="section" variant="outlined" sx={{ p: 2.5 }}>
             <Typography component="h2" variant="h6">Status history</Typography>

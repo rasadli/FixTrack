@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, expect, it, vi } from 'vitest'
 import { App } from '../App'
-import type { CaseResponse, Role, UserResponse } from '../api/types'
+import type { AssessmentResponse, CaseResponse, Role, UserResponse } from '../api/types'
 import { AuthProvider } from '../auth/AuthProvider'
 
 const technician: UserResponse = { id: 'tech-id', name: 'Demo Technician', email: 'tech@example.test', role: 'Technician' }
@@ -33,6 +33,28 @@ const record: CaseResponse = {
 }
 const route = '/api/v1/cases'
 const caseRoute = `${route}/${record.id}`
+const assessment: AssessmentResponse = {
+  diagnosis: 'The charging port is damaged.',
+  repairNotes: '',
+  partsNeeded: ['Charging port'],
+  partsAvailable: true,
+  estimatedCost: 195,
+  estimatedDays: 6,
+  explanation: 'The replacement port must be imported.',
+  flagged: true,
+  flagReasons: ['COST_ABOVE_RANGE', 'DAYS_ABOVE_RANGE'],
+  assessedBy: technician,
+  assessedAt: '2026-12-01T15:00:00Z',
+}
+const flaggedCase: CaseResponse = {
+  ...record,
+  assessment,
+  aiPrediction: {
+    costLow: 80, costHigh: 170, daysLow: 2, daysHigh: 5, currency: 'AZN',
+    modelVersion: 'test-model',
+    predictedAt: assessment.assessedAt,
+  },
+}
 
 function ok(data: unknown, message = 'Retrieved.', status = 200) {
   return Response.json({ success: true, message, data }, { status })
@@ -222,4 +244,125 @@ it('keeps case edit operations out of technician routes', async () => {
   expect(await screen.findByRole('heading', { name: 'Cases' })).toBeTruthy()
   expect(screen.queryByRole('heading', { name: 'Edit case' })).toBeNull()
   expect(fetchApi.mock.calls.some(([url]) => new URL(url).pathname === '/api/v1/users')).toBe(false)
+})
+
+it('requires the AI explanation after a 400 and preserves the assessment for resubmission', async () => {
+  const sent: unknown[] = []
+  const rangeMessage = 'Explanation is required because the estimate is outside the AI range (cost 80–170 AZN, days 2–5).'
+  renderCases(`/cases/${record.id}`, 'Technician', (url, options) => {
+    if (url.pathname !== `${caseRoute}/assessment` || options.method !== 'PUT') {
+      return ok({ ...record, estimatedCompletionDate: null })
+    }
+    sent.push(JSON.parse(String(options.body)))
+    if (sent.length === 1) {
+      return Response.json({
+        success: false, error: {
+          code: 'VALIDATION_ERROR', message: 'Invalid request.', details: [{ field: 'explanation', message: rangeMessage }],
+        },
+      }, { status: 400 })
+    }
+    return ok(flaggedCase, 'Assessment saved. The estimate is outside the AI range and needs manager review.')
+  })
+  const user = userEvent.setup()
+  await user.click(await screen.findByRole('button', { name: 'Add assessment' }))
+  await user.type(screen.getByRole('textbox', { name: 'Diagnosis' }), assessment.diagnosis)
+  await user.type(screen.getByRole('textbox', { name: 'Part needed' }), 'Charging port{Enter}')
+  expect(screen.getByText('Charging port')).toBeTruthy()
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Parts availability' }), 'true')
+  await user.type(screen.getByRole('spinbutton', { name: 'Estimated cost (AZN)' }), '195')
+  await user.type(screen.getByRole('spinbutton', { name: 'Estimated days' }), '6')
+  await user.click(screen.getByRole('button', { name: 'Save assessment' }))
+
+  const range = await screen.findByText(rangeMessage)
+  const explanation = screen.getByRole('textbox', { name: 'Explanation' }) as HTMLTextAreaElement
+  expect(explanation.required).toBe(true)
+  expect(explanation.getAttribute('aria-describedby')).toBe(range.id)
+  await user.click(screen.getByRole('button', { name: 'Save assessment' }))
+  expect(sent).toHaveLength(1)
+
+  await user.type(explanation, assessment.explanation ?? '')
+  await user.click(screen.getByRole('button', { name: 'Save assessment' }))
+  expect(await screen.findByText('Flagged')).toBeTruthy()
+  expect(screen.getByText('The cost is above the AI range.')).toBeTruthy()
+  expect(screen.getByText('The estimated time is above the AI range.')).toBeTruthy()
+  const comparison = within(screen.getByRole('table', { name: 'Staff estimate and AI range' }))
+  expect(comparison.getByText('195 AZN')).toBeTruthy()
+  expect(comparison.getByText('80–170 AZN')).toBeTruthy()
+  expect(comparison.getByText('6 days')).toBeTruthy()
+  expect(comparison.getByText('2–5 days')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull()
+  expect(sent).toEqual([
+    {
+      diagnosis: assessment.diagnosis, repairNotes: null, partsNeeded: ['Charging port'], partsAvailable: true,
+      estimatedCost: 195, estimatedDays: 6, estimatedCompletionDate: null, explanation: null,
+    },
+    {
+      diagnosis: assessment.diagnosis, repairNotes: null, partsNeeded: ['Charging port'], partsAvailable: true,
+      estimatedCost: 195, estimatedDays: 6, estimatedCompletionDate: null, explanation: assessment.explanation,
+    },
+  ])
+})
+
+it('shows the informational response when the assessment saves without AI', async () => {
+  const saved = { ...assessment, flagged: false, flagReasons: [], estimatedCost: 0, estimatedDays: 0 }
+  let sent: unknown
+  renderCases(`/cases/${record.id}`, 'Manager', (url, options) => {
+    if (url.pathname === `${caseRoute}/assessment`) {
+      sent = JSON.parse(String(options.body))
+      return ok({ ...flaggedCase, aiPrediction: null, assessment: saved }, 'Assessment saved, but the AI estimate is unavailable.')
+    }
+    return ok({ ...flaggedCase, assessment: saved, estimatedCompletionDate: null })
+  })
+  const user = userEvent.setup()
+  await user.click(await screen.findByRole('button', { name: 'Edit assessment' }))
+  await user.click(screen.getByRole('button', { name: 'Save assessment' }))
+
+  expect(await screen.findByText('Assessment saved, but the AI estimate is unavailable.')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull()
+  expect(sent).toMatchObject({ estimatedCost: 0, estimatedDays: 0 })
+})
+
+it.each([
+  ['Approve', 'Approved', 'Estimate approved.'],
+  ['Reject', 'Rejected', 'Estimate rejected. The technician needs to submit a new assessment.'],
+] as const)('lets a manager %s a flagged estimate with a note', async (button, decision, message) => {
+  const reviewedAt = '2026-12-02T10:30:00Z'
+  const note = 'Checked the supplier quote.'
+  const sent: unknown[] = []
+  renderCases(`/cases/${record.id}`, 'Manager', (url, options) => {
+    if (url.pathname === `${caseRoute}/review` && options.method === 'POST') {
+      sent.push(JSON.parse(String(options.body)))
+      return ok({
+        ...flaggedCase,
+        needsReview: false,
+        review: { decision, note, reviewedBy: { id: 'manager-id', name: 'Demo Manager' }, reviewedAt },
+      }, message)
+    }
+    return ok(flaggedCase)
+  })
+  const user = userEvent.setup()
+  await user.click(await screen.findByRole('button', { name: button }))
+  expect(await screen.findByText('Enter a review note of 5–1000 characters.')).toBeTruthy()
+  expect(sent).toHaveLength(0)
+  await user.type(screen.getByRole('textbox', { name: 'Review note' }), note)
+  await user.click(screen.getByRole('button', { name: button }))
+
+  expect(await screen.findByText(decision)).toBeTruthy()
+  expect(screen.getByText(note)).toBeTruthy()
+  expect(screen.getByText(/Reviewed by Demo Manager/).querySelector('time')?.dateTime).toBe(reviewedAt)
+  expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Reject' })).toBeNull()
+  expect(sent).toEqual([{ decision, note }])
+  if (decision === 'Rejected') expect(screen.getByRole('button', { name: 'Submit new assessment' })).toBeTruthy()
+})
+
+it.each([
+  ['FrontDesk', 'InRepair'],
+  ['Manager', 'Closed'],
+] as const)('keeps assessment and review read-only for %s when the case is %s', async (role, status) => {
+  renderCases(`/cases/${record.id}`, role, () => ok({ ...flaggedCase, status }))
+  expect(await screen.findByText('Flagged')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Edit assessment' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Reject' })).toBeNull()
 })

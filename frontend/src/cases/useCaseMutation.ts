@@ -6,6 +6,7 @@ import { useAuth } from '../auth/AuthContext'
 interface ActionProblem {
   message: string
   details: FieldError[]
+  status?: number
 }
 
 export function useCaseMutation() {
@@ -29,7 +30,7 @@ export function useCaseMutation() {
     } catch (error) {
       if (!controller.signal.aborted) {
         setProblem(error instanceof ApiError
-          ? { message: error.message, details: error.details }
+          ? { message: error.message, details: error.details, status: error.status }
           : { message: 'The case action could not be completed.', details: [] })
       }
     } finally {
