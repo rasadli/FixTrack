@@ -1,9 +1,15 @@
+import { lazy } from 'react'
 import { Alert, Box, Button, CircularProgress, Stack, Typography } from '@mui/material'
 import { Navigate, Outlet, Route, Routes } from 'react-router'
 import { AppShell } from './AppShell'
 import type { Role } from './api/types'
 import { useAuth } from './auth/AuthContext'
 import { LoginPage } from './auth/LoginPage'
+import { caseEditorRoles } from './cases/caseFields'
+
+const CaseDetailPage = lazy(() => import('./cases/CaseDetailPage'))
+const CaseFormPage = lazy(() => import('./cases/CaseFormPage'))
+const CaseListPage = lazy(() => import('./cases/CaseListPage'))
 
 function SessionGate() {
   const auth = useAuth()
@@ -36,9 +42,9 @@ function RequireAuth() {
   return status === 'signed-in' ? <Outlet /> : <Navigate to="/login" replace />
 }
 
-function RequireRole({ role }: { role: Role }) {
+function RequireRole({ roles }: { roles: readonly Role[] }) {
   const auth = useAuth()
-  const allowed = auth.status === 'signed-in' && auth.user.role === role
+  const allowed = auth.status === 'signed-in' && roles.includes(auth.user.role)
   return allowed ? <Outlet /> : <Navigate to="/cases" replace />
 }
 
@@ -59,8 +65,13 @@ export function App() {
         <Route element={<RequireAuth />}>
           <Route element={<AppShell />}>
             <Route index element={<Navigate to="/cases" replace />} />
-            <Route path="/cases" element={<PendingPage title="Cases" message="Case management is coming in the next step." />} />
-            <Route element={<RequireRole role="Manager" />}>
+            <Route path="/cases" element={<CaseListPage />} />
+            <Route path="/cases/:id" element={<CaseDetailPage />} />
+            <Route element={<RequireRole roles={caseEditorRoles} />}>
+              <Route path="/cases/new" element={<CaseFormPage />} />
+              <Route path="/cases/:id/edit" element={<CaseFormPage />} />
+            </Route>
+            <Route element={<RequireRole roles={['Manager']} />}>
               <Route path="/dashboard" element={<PendingPage title="Dashboard" message="The manager dashboard is coming in a later step." />} />
             </Route>
           </Route>

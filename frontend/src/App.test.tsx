@@ -15,6 +15,15 @@ const manager: UserResponse = {
 const session = { token: 'test-token', expiresAt: '2099-01-01T00:00:00Z', user: manager }
 const sessionKey = 'fixtrack.session'
 
+function emptyCaseList() {
+  return Response.json({
+    success: true,
+    message: 'Cases retrieved.',
+    data: [],
+    meta: { total: 0, page: 1, perPage: 10, totalPages: 0 },
+  })
+}
+
 function renderApp(path: string) {
   window.history.replaceState(null, '', path)
   render(
@@ -61,11 +70,9 @@ describe('staff authentication', () => {
   })
 
   it('persists the signed-in session and clears it on sign out', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({
-      success: true,
-      message: 'Signed in.',
-      data: session,
-    })))
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => url.endsWith('/auth/login')
+      ? Response.json({ success: true, message: 'Signed in.', data: session })
+      : emptyCaseList()))
     renderApp('/login')
 
     const user = await submitLogin()
@@ -81,11 +88,11 @@ describe('staff authentication', () => {
 
   it('restores the server role and redirects a technician away from the manager dashboard', async () => {
     const technician: UserResponse = { ...manager, name: 'Demo Technician', role: 'Technician' }
-    const fetchSession = vi.fn().mockResolvedValue(Response.json({
-      success: true,
-      message: 'Current user.',
-      data: technician,
-    }))
+    const fetchSession = vi.fn(async (url: string, options: RequestInit) => {
+      if (!url.endsWith('/auth/me')) return emptyCaseList()
+      expect(new Headers(options.headers).get('Authorization')).toBe('Bearer test-token')
+      return Response.json({ success: true, message: 'Current user.', data: technician })
+    })
     vi.stubGlobal('fetch', fetchSession)
     localStorage.setItem(sessionKey, JSON.stringify(session))
     renderApp('/dashboard')
@@ -94,6 +101,5 @@ describe('staff authentication', () => {
     expect(screen.queryByRole('link', { name: 'Dashboard' })).toBeNull()
     expect(screen.queryByRole('heading', { name: 'Dashboard' })).toBeNull()
     expect(fetchSession.mock.calls[0]?.[0]).toMatch(/\/api\/v1\/auth\/me$/)
-    expect(fetchSession.mock.calls[0]?.[1].headers.get('Authorization')).toBe('Bearer test-token')
   })
 })
