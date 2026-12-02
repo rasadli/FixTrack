@@ -1,3 +1,4 @@
+import { Suspense } from 'react'
 import { Box, Button, Chip, List, ListItemButton, Stack, Typography } from '@mui/material'
 import { NavLink, Outlet } from 'react-router'
 import type { Role } from './api/types'
@@ -81,7 +82,9 @@ export function AppShell() {
           )}
         </List>
         <Box component="main" sx={{ p: { xs: 2, sm: 4 }, minWidth: 0 }}>
-          <Outlet />
+          <Suspense fallback={<Typography role="status" color="text.secondary">Loading page…</Typography>}>
+            <Outlet />
+          </Suspense>
         </Box>
       </Box>
     </Box>
