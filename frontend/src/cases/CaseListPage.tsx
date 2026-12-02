@@ -3,7 +3,7 @@ import {
   Alert, Box, Button, FormControlLabel, Link as MuiLink, Pagination, Paper, Stack, Switch,
   Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography,
 } from '@mui/material'
-import { Link, useLocation, useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import type { CaseSummaryResponse } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import { caseEditorRoles, casePath, formText, formatDate, statusLabels } from './caseFields'
@@ -14,7 +14,6 @@ const columns = ['Tracking code', 'Customer', 'Device', 'Type', 'Status', 'Techn
 
 export default function CaseListPage() {
   const auth = useAuth()
-  const { state } = useLocation()
   const [search, setSearch] = useSearchParams()
   const canCreate = auth.status === 'signed-in' && caseEditorRoles.includes(auth.user.role)
   const assignedByDefault = auth.status === 'signed-in' && auth.user.role === 'Technician'
@@ -31,7 +30,6 @@ export default function CaseListPage() {
 
   const { result, ...feedback } = useApiQuery<CaseSummaryResponse[]>(`/cases?${query}`)
   const meta = result?.meta
-  const notice: unknown = state?.caseMessage
 
   function applyFilters(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -57,7 +55,6 @@ export default function CaseListPage() {
         <Typography component="h1" variant="h4" fontWeight={700}>Cases</Typography>
         {canCreate && <Button component={Link} to="/cases/new" variant="contained">New case</Button>}
       </Stack>
-      {typeof notice === 'string' && <Alert severity="success">{notice}</Alert>}
 
       <Paper component="section" variant="outlined" sx={{ p: 2 }}>
         <Box

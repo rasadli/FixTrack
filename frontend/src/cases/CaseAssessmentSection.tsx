@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { Alert, Button, Chip, Paper, Stack, TextField, Typography } from '@mui/material'
+import { Button, Chip, Paper, Stack, TextField, Typography } from '@mui/material'
 import type { ApiResult, CaseResponse, ReviewDecision, ReviewRequest, Role } from '../api/types'
+import { useFeedback } from '../feedback/FeedbackContext'
 import { AssessmentForm } from './AssessmentForm'
 import { AssessmentSummary } from './AssessmentSummary'
 import { casePath, fieldMessage, formatDateTime } from './caseFields'
@@ -69,12 +70,12 @@ function ReviewCard({
 }
 
 export function CaseAssessmentSection({ record, role, mutation, onUpdate }: AssessmentSectionProps) {
+  const notify = useFeedback()
   const [editing, setEditing] = useState(false)
-  const [notice, setNotice] = useState<{ message: string; kind: 'assessment' | 'review' }>()
+  const [savedWithoutAi, setSavedWithoutAi] = useState<string>()
   const open = record.status !== 'Closed'
   const canAssess = open && (role === 'Technician' || role === 'Manager')
   const canReview = open && role === 'Manager' && record.assessment?.flagged && !record.review
-  const noPrediction = notice?.kind === 'assessment' && !record.aiPrediction
   const review = record.review
 
   function toggleEditing(next: boolean) {
@@ -84,7 +85,12 @@ export function CaseAssessmentSection({ record, role, mutation, onUpdate }: Asse
 
   function saved(result: ApiResult<CaseResponse>, kind: 'assessment' | 'review') {
     setEditing(false)
-    setNotice({ message: result.message, kind })
+    if (kind === 'assessment' && !result.data.aiPrediction) {
+      setSavedWithoutAi(result.message)
+    } else {
+      setSavedWithoutAi(undefined)
+      notify(result.data.review?.decision === 'Rejected' ? 'Estimate rejected.' : result.message)
+    }
     onUpdate(result)
   }
 
@@ -100,7 +106,6 @@ export function CaseAssessmentSection({ record, role, mutation, onUpdate }: Asse
               </Button>
             )}
           </Stack>
-          {notice && !noPrediction && <Alert severity="success">{notice.message}</Alert>}
           {canAssess && editing && (
             <AssessmentForm
               record={record}
@@ -113,7 +118,7 @@ export function CaseAssessmentSection({ record, role, mutation, onUpdate }: Asse
             <AssessmentSummary
               assessment={record.assessment}
               prediction={record.aiPrediction}
-              unavailableMessage={noPrediction ? notice.message : undefined}
+              unavailableMessage={savedWithoutAi}
             />
           ) : !editing && <Typography color="text.secondary">No assessment has been saved.</Typography>}
         </Stack>
@@ -132,7 +137,7 @@ export function CaseAssessmentSection({ record, role, mutation, onUpdate }: Asse
             <Typography variant="body2" color="text.secondary">
               Reviewed by {review.reviewedBy.name} · <time dateTime={review.reviewedAt}>{formatDateTime(review.reviewedAt)}</time>
             </Typography>
-            {review.decision === 'Rejected' && open && notice?.kind !== 'review' && (
+            {review.decision === 'Rejected' && open && (
               <Typography color="text.secondary">The technician needs to submit a new assessment.</Typography>
             )}
           </Stack>
