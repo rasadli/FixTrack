@@ -1,15 +1,18 @@
-import { lazy } from 'react'
+import { lazy, Suspense } from 'react'
 import { Alert, Box, Button, CircularProgress, Stack, Typography } from '@mui/material'
 import { Navigate, Outlet, Route, Routes } from 'react-router'
 import { AppShell } from './AppShell'
 import type { Role } from './api/types'
 import { useAuth } from './auth/AuthContext'
+import { AuthProvider } from './auth/AuthProvider'
 import { LoginPage } from './auth/LoginPage'
 import { caseEditorRoles } from './cases/caseFields'
 
 const CaseDetailPage = lazy(() => import('./cases/CaseDetailPage'))
 const CaseFormPage = lazy(() => import('./cases/CaseFormPage'))
 const CaseListPage = lazy(() => import('./cases/CaseListPage'))
+const DashboardPage = lazy(() => import('./dashboard/DashboardPage'))
+const PublicTrackingPage = lazy(() => import('./tracking/PublicTrackingPage'))
 
 function SessionGate() {
   const auth = useAuth()
@@ -48,19 +51,15 @@ function RequireRole({ roles }: { roles: readonly Role[] }) {
   return allowed ? <Outlet /> : <Navigate to="/cases" replace />
 }
 
-function PendingPage({ title, message }: { title: string; message: string }) {
-  return (
-    <Stack spacing={1}>
-      <Typography component="h1" variant="h4" fontWeight={700}>{title}</Typography>
-      <Typography color="text.secondary">{message}</Typography>
-    </Stack>
-  )
-}
-
 export function App() {
   return (
     <Routes>
-      <Route element={<SessionGate />}>
+      <Route path="/track" element={
+        <Suspense fallback={<Typography role="status" sx={{ p: 2 }}>Loading tracking…</Typography>}>
+          <PublicTrackingPage />
+        </Suspense>
+      } />
+      <Route element={<AuthProvider><SessionGate /></AuthProvider>}>
         <Route path="/login" element={<LoginPage />} />
         <Route element={<RequireAuth />}>
           <Route element={<AppShell />}>
@@ -72,7 +71,7 @@ export function App() {
               <Route path="/cases/:id/edit" element={<CaseFormPage />} />
             </Route>
             <Route element={<RequireRole roles={['Manager']} />}>
-              <Route path="/dashboard" element={<PendingPage title="Dashboard" message="The manager dashboard is coming in a later step." />} />
+              <Route path="/dashboard" element={<DashboardPage />} />
             </Route>
           </Route>
         </Route>

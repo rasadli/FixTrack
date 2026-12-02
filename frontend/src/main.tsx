@@ -3,7 +3,6 @@ import { createRoot } from 'react-dom/client'
 import { CssBaseline, ThemeProvider } from '@mui/material'
 import { BrowserRouter } from 'react-router'
 import { App } from './App'
-import { AuthProvider } from './auth/AuthProvider'
 import { theme } from './theme'
 
 const root = document.getElementById('root')
@@ -14,9 +13,7 @@ createRoot(root).render(
     <ThemeProvider theme={theme}>
       <CssBaseline />
       <BrowserRouter>
-        <AuthProvider>
-          <App />
-        </AuthProvider>
+        <App />
       </BrowserRouter>
     </ThemeProvider>
   </StrictMode>,

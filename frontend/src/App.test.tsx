@@ -3,8 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App'
-import type { UserResponse } from './api/types'
-import { AuthProvider } from './auth/AuthProvider'
+import type { PublicTrackingResponse, UserResponse } from './api/types'
 
 const manager: UserResponse = {
   id: 'manager-id',
@@ -14,6 +13,18 @@ const manager: UserResponse = {
 }
 const session = { token: 'test-token', expiresAt: '2099-01-01T00:00:00Z', user: manager }
 const sessionKey = 'fixtrack.session'
+const publicCase: PublicTrackingResponse = {
+  trackingCode: 'FT-84A2',
+  device: 'Lenovo ThinkPad T14',
+  caseType: 'Repair',
+  status: 'Closed',
+  createdAt: '2024-12-01T09:00:00Z',
+  estimatedCompletionDate: '2024-12-05',
+  estimatedCost: 0,
+  outcome: 'Repaired',
+  closedAt: '2024-12-04T15:00:00Z',
+  statusHistory: [{ status: 'Received', at: '2024-12-01T09:00:00Z' }, { status: 'Closed', at: '2024-12-04T15:00:00Z' }],
+}
 
 function emptyCaseList() {
   return Response.json({
@@ -28,9 +39,7 @@ function renderApp(path: string) {
   window.history.replaceState(null, '', path)
   render(
     <MemoryRouter initialEntries={[path]}>
-      <AuthProvider>
-        <App />
-      </AuthProvider>
+      <App />
     </MemoryRouter>,
   )
 }
@@ -101,5 +110,82 @@ describe('staff authentication', () => {
     expect(screen.queryByRole('link', { name: 'Dashboard' })).toBeNull()
     expect(screen.queryByRole('heading', { name: 'Dashboard' })).toBeNull()
     expect(fetchSession.mock.calls[0]?.[0]).toMatch(/\/api\/v1\/auth\/me$/)
+    expect(fetchSession.mock.calls.some(([url]) => url.endsWith('/dashboard'))).toBe(false)
+  })
+})
+
+describe('public tracking', () => {
+  it('links to tracking from the sign-in screen', async () => {
+    renderApp('/login')
+    await userEvent.setup().click(screen.getByRole('link', { name: 'Track a case' }))
+
+    expect(await screen.findByRole('heading', { name: 'Track a case' })).toBeTruthy()
+  })
+
+  it('looks up a case without restoring a saved staff session or sending its token', async () => {
+    localStorage.setItem(sessionKey, JSON.stringify(session))
+    const fetchTracking = vi.fn<(url: string, options: RequestInit) => Promise<Response>>().mockImplementation(async () => Response.json({
+      success: true,
+      message: 'Case status retrieved.',
+      data: {
+        ...publicCase,
+        customer: { name: 'Private customer name' },
+        assignedTechnician: { name: 'Private staff name' },
+      },
+    }))
+    vi.stubGlobal('fetch', fetchTracking)
+    renderApp('/track')
+    const user = userEvent.setup()
+    await user.type(await screen.findByRole('textbox', { name: 'Tracking code' }), ' ft-84a2 ')
+    await user.click(screen.getByRole('button', { name: 'Track case' }))
+
+    expect(await screen.findByRole('heading', { name: 'FT-84A2' })).toBeTruthy()
+    expect(screen.getByText('Lenovo ThinkPad T14')).toBeTruthy()
+    expect(screen.getByText('0 AZN')).toBeTruthy()
+    expect(screen.getByText('Repaired')).toBeTruthy()
+    expect(screen.getByText('Received').closest('li')?.querySelector('time')?.dateTime).toBe(publicCase.createdAt)
+    expect(screen.queryByText('Private customer name')).toBeNull()
+    expect(screen.queryByText('Private staff name')).toBeNull()
+    expect(fetchTracking).toHaveBeenCalledTimes(1)
+    const [url, options] = fetchTracking.mock.calls[0]
+    expect(new URL(url).pathname).toBe('/api/v1/public/track/FT-84A2')
+    expect(new Headers(options.headers).has('Authorization')).toBe(false)
+  })
+
+  it.each([
+    [404, 'NOT_FOUND', /Check the code on your receipt/],
+    [429, 'TOO_MANY_REQUESTS', /Wait a minute before trying again/],
+  ] as const)('explains tracking error %s and removes the previous result', async (status, code, message) => {
+    const fetchTracking = vi.fn()
+      .mockResolvedValueOnce(Response.json({
+        success: true,
+        message: 'Case status retrieved.',
+        data: {
+          ...publicCase,
+          status: 'InRepair',
+          estimatedCompletionDate: undefined,
+          estimatedCost: undefined,
+          outcome: undefined,
+          closedAt: undefined,
+        },
+      }))
+      .mockResolvedValueOnce(Response.json({ success: false, error: { code, message: 'Request failed.' } }, { status }))
+    vi.stubGlobal('fetch', fetchTracking)
+    renderApp('/track')
+    const user = userEvent.setup()
+    const input = await screen.findByRole('textbox', { name: 'Tracking code' })
+    await user.type(input, 'FT-84A2')
+    await user.click(screen.getByRole('button', { name: 'Track case' }))
+
+    expect(await screen.findByRole('heading', { name: 'FT-84A2' })).toBeTruthy()
+    expect(screen.queryByText('Estimated cost')).toBeNull()
+    expect(screen.queryByText('Estimated completion')).toBeNull()
+    expect(screen.queryByText('Outcome')).toBeNull()
+
+    await user.clear(input)
+    await user.type(input, 'FT-AAAA')
+    await user.click(screen.getByRole('button', { name: 'Track case' }))
+    expect((await screen.findByRole('alert')).textContent).toMatch(message)
+    expect(screen.queryByRole('heading', { name: 'FT-84A2' })).toBeNull()
   })
 })
