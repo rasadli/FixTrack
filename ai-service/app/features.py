@@ -19,7 +19,7 @@ class Assessment(BaseModel):
     diagnosis: str = Field(max_length=1000)
     partsNeeded: list[str] = Field(max_length=20)
     partsAvailable: bool
-    technicianOpenCases: int = Field(ge=0, le=100)
+    technicianOpenCases: int = Field(ge=0)
 
 
 def features(case: Assessment) -> list[int]:
@@ -27,6 +27,6 @@ def features(case: Assessment) -> list[int]:
     return [
         *(int(case.caseType == value) for value in get_args(CaseType)),
         *(int(case.deviceCategory == value) for value in get_args(Category)),
-        len(case.partsNeeded), int(case.partsAvailable), case.technicianOpenCases,
+        len(case.partsNeeded), int(case.partsAvailable), min(case.technicianOpenCases, 100),
         *(int(word in text) for word in KEYWORDS),
     ]

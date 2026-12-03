@@ -12,7 +12,7 @@ Training and prediction use the same inputs: one-hot case type and device catego
 
 The generator uses seed 42 to produce 3,000 records. It samples seven device categories and assigns case types with probabilities of 70% repair, 22% warranty and 8% return. Each device category has a base price and turnaround. Keyword surcharges and a charge of 25 AZN per part increase the simulated price. Unavailable parts add three days; each open case adds 0.12 days. Random variation scales both outcomes. Warranty customers pay a quarter of the simulated repair price. Returns take a quarter of the simulated time and cost either zero or 12 AZN.
 
-The generated records use zero to five parts and technician workloads of zero to 24 open cases. The API accepts larger values, so the reported scores do not establish accuracy at those extremes. Real shop outcomes are needed to assess production accuracy.
+The generated records use zero to five parts and technician workloads of zero to 24 open cases. The API accepts any nonnegative integer workload and caps the model input at 100. The held-out scores cover only the simulated workload range. Real shop outcomes are needed to assess production accuracy.
 
 ## Held-out evaluation
 
@@ -23,7 +23,7 @@ The evaluator loads the packaged model, regenerates the seeded records and selec
 | Customer cost | 464 / 600 | 77.3% | 26.88 AZN |
 | Completion time | 481 / 600 | 80.2% | 0.90 days |
 
-On these simulated cases, cost coverage was 2.7 percentage points below the 80% target. Time coverage was 0.2 points above it. All ten service tests passed in Docker, covering health, predictions, validation, expected average effects and model unavailability.
+On these simulated cases, cost coverage was 2.7 percentage points below the 80% target. Time coverage was 0.2 points above it. The Docker test suite covers health, predictions, validation, high technician workloads, expected average effects and model unavailability.
 
 ## Reproduce in Docker
 
