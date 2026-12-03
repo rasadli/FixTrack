@@ -1,6 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from app.features import Assessment, features
 from app.main import app
 
 
@@ -38,8 +39,17 @@ def test_prediction(client):
     assert result["modelVersion"] == "gbr-q-1"
 
 
+def test_busy_technician_receives_prediction(client):
+    busy = CASE | {"technicianOpenCases": 250}
+    capped = CASE | {"technicianOpenCases": 100}
+    assert features(Assessment(**busy)) == features(Assessment(**capped))
+    result = prediction(client, technicianOpenCases=250)
+    assert 0 <= result["costLow"] <= result["costHigh"]
+    assert 0 <= result["daysLow"] <= result["daysHigh"]
+
+
 @pytest.mark.parametrize("field,value", [("caseType", "Unknown"), ("deviceCategory", None),
-                                         ("partsNeeded", ["part"] * 21), ("technicianOpenCases", 101),
+                                         ("partsNeeded", ["part"] * 21), ("technicianOpenCases", -1),
                                          ("diagnosis", "x" * 1001)])
 def test_invalid_input(client, field, value):
     payload = CASE.copy()
