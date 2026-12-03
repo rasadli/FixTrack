@@ -28,7 +28,6 @@ public static class AuthExtensions
         services.AddSingleton<JwtTokenService>();
 
         services.AddOptions<FailedSignInOptions>().BindConfiguration(FailedSignInOptions.SectionName);
-        services.TryAddSingleton<ISecurityAlertNotifier, LoggingSecurityAlertNotifier>();
         services.AddSingleton<FailedSignInMonitor>();
 
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();

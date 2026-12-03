@@ -1,4 +1,5 @@
 using FixTrack.Application.Ai;
+using FixTrack.Application.Alerts;
 using FixTrack.Application.Cases;
 using FixTrack.Application.Cases.Contracts;
 using FixTrack.Domain.Cases;
@@ -11,6 +12,7 @@ public sealed class AssessmentService(
     FixTrackDbContext db,
     IAiPredictionClient ai,
     ICaseService cases,
+    IAlertNotifier alerts,
     TimeProvider timeProvider) : IAssessmentService
 {
     public const string SavedInRangeMessage = "Assessment saved. The estimate is within the AI range.";
@@ -108,6 +110,11 @@ public sealed class AssessmentService(
         repairCase.UpdatedAt = now;
         await db.SaveChangesAsync(cancellationToken);
 
+        if (assessment.Flagged)
+        {
+            alerts.Notify(new Alert(AlertKind.Review, ReviewAlertText(repairCase.TrackingCode, reasons), now));
+        }
+
         var message = estimate is null ? SavedWithoutAiMessage
             : assessment.Flagged ? SavedFlaggedMessage
             : SavedInRangeMessage;
@@ -165,6 +172,11 @@ public sealed class AssessmentService(
             : "Estimate rejected. The technician needs to submit a new assessment.";
         return CaseResult<CaseChange>.Ok(new CaseChange((await cases.GetAsync(caseId, cancellationToken))!, message));
     }
+
+    // Message from the proposal, plus the reasons so the manager sees why without opening the case.
+    public static string ReviewAlertText(string trackingCode, IReadOnlyList<string> reasons) =>
+        $"[REVIEW] Case {trackingCode} has an estimate outside the AI range and requires manager review. " +
+        $"Reasons: {string.Join(", ", reasons)}.";
 
     private Task<int> OpenCasesAsync(Guid technicianId, CancellationToken cancellationToken) =>
         db.Cases.CountAsync(c => c.AssignedTechnicianId == technicianId &&

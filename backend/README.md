@@ -56,7 +56,7 @@ docker run --rm -p 8080:8080 -e "ConnectionStrings__FixTrack=Host=host.docker.in
 - Missing or invalid token → `401 UNAUTHORIZED`; signed in but wrong role → `403 FORBIDDEN`. Both use the usual error envelope.
 - All controller endpoints need a token unless marked `[AllowAnonymous]`. Use `[Authorize(Roles = RoleNames.FrontDeskOrManager)]` and the other constants in `Api/Auth/RoleNames.cs` for role rules.
 - `GET /api/v1/auth/me` returns the signed-in user; `GET /api/v1/users?role=Technician` (FrontDesk, Manager) lists technicians.
-- Wrong passwords are counted across all accounts. 10 failures within 5 minutes send one `[SECURITY]` alert (now written to the log; Telegram later), then at most one more per 5 minutes.
+- Wrong passwords are counted across all accounts. 10 failures within 5 minutes send one `[SECURITY]` alert, then at most one more per 5 minutes (see Alerts below).
 
 ## Cases
 
@@ -118,6 +118,22 @@ Endpoints and roles follow [`docs/API_V2.md`](../docs/API_V2.md). Details the co
 
 The demo cases' dates are relative to when the database was seeded. On an older dev database, more cases become overdue over time; recreate it to reset them.
 
+## Alerts (Telegram)
+
+The backend sends two alerts, with the wording from the project proposal:
+
+| Alert | When |
+|---|---|
+| `[SECURITY] Repeated failed sign-ins were detected. 10 failed sign-ins in the last 5 minutes.` | 10 wrong passwords (any accounts) within 5 minutes; then at most one more per 5 minutes |
+| `[REVIEW] Case FT-9W4C has an estimate outside the AI range and requires manager review. Reasons: COST_ABOVE_RANGE.` | each time a technician saves an estimate that is flagged |
+
+- **Always logged:** every alert is written to the backend log as a warning.
+- **Sent to Telegram** when `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` are set (in `.env` for Docker Compose). Without them the backend logs "Telegram alerts are off" at startup.
+- **Never slows a request:** alerts go into an in-memory queue, and a background worker sends them, trying up to 3 times. If Telegram is down, a sign-in or assessment still answers normally.
+- **The bot token is never written to the log.** Telegram puts it in the request address, so HTTP request logging is switched off for the Telegram client.
+
+To test: put the real values in `.env`, run `docker compose up --build -d`, then enter 10 wrong passwords on the login page, or save an assessment far above the AI range with an explanation. `docker compose logs backend` shows each alert and "Alert sent to Telegram."
+
 ## Demo accounts (development seed)
 
 Password for all: `FixTrack123!` (stored as a PBKDF2 hash).
@@ -145,6 +161,7 @@ The seed also creates seven cases: `FT-84A2` (diagnosing), `FT-3K9D` (warranty, 
 | `RateLimiting__PublicTracking__PermitLimit` / `__WindowSeconds` | `30` / `60` | Public tracking lookups allowed per client address |
 | `AiService__BaseUrl` | `http://localhost:8000` | AI service address; `http://ai-service:8000` in Docker Compose |
 | `AiService__TimeoutSeconds` | `5` | How long to wait for a prediction before saving without it |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | not set (alerts only logged) | Telegram bot and chat for `[SECURITY]` and `[REVIEW]` alerts |
 | `ASPNETCORE_URLS` | `http://localhost:5072` | Set to `http://+:8080` in Docker |
 
 Without `JWT_SIGNING_KEY` in Development, the key changes on every restart, so sign in again after restarting the API.

@@ -1,8 +1,12 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using FixTrack.Application.Alerts;
 using FixTrack.Domain.Cases;
+using FixTrack.Infrastructure.Cases;
+using FixTrack.Tests.Auth;
 using FixTrack.Tests.Infrastructure;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace FixTrack.Tests.Cases;
 
@@ -10,13 +14,18 @@ namespace FixTrack.Tests.Cases;
 public sealed class AssessmentTests(PostgresFixture postgres)
 {
     private readonly FakeAiPredictionClient _ai = new();
+    private readonly RecordingNotifier _alerts = new();
 
     private FixTrackApiFactory Factory(bool fakeAi = true) => new()
     {
         ConnectionString = postgres.NewDatabaseConnectionString(),
         MigrateOnStartup = true,
         SeedDemoData = true,
-        ConfigureServices = fakeAi ? _ai.Register : null
+        ConfigureServices = services =>
+        {
+            if (fakeAi) _ai.Register(services);
+            services.AddSingleton<IAlertNotifier>(_alerts);
+        }
     };
 
     private static object Body(decimal cost = 150, int days = 3, string? explanation = null, string? completionDate = null) => new
@@ -261,6 +270,44 @@ public sealed class AssessmentTests(PostgresFixture postgres)
             new StringContent(json, System.Text.Encoding.UTF8, "application/json"));
 
         Assert.Equal(expected, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task FlaggedEstimate_SendsOneReviewAlert_WithTheTrackingCode()
+    {
+        await using var factory = Factory();
+        using var technician = await factory.CreateSignedInClientAsync("tech1@fixtrack.local");
+        var id = await technician.CaseIdAsync("FT-84A2");
+
+        using var inRange = await technician.PutAsJsonAsync($"/api/v1/cases/{id}/assessment", Body());
+        Assert.Empty(_alerts.Alerts);
+
+        using var missingExplanation = await technician.PutAsJsonAsync($"/api/v1/cases/{id}/assessment", Body(cost: 60, days: 9));
+        Assert.Equal(HttpStatusCode.BadRequest, missingExplanation.StatusCode);
+        Assert.Empty(_alerts.Alerts);
+
+        using var flagged = await technician.PutAsJsonAsync($"/api/v1/cases/{id}/assessment",
+            Body(cost: 60, days: 9, explanation: "Customer brings their own keyboard, but the board needs a slow repair."));
+        Assert.Equal(HttpStatusCode.OK, flagged.StatusCode);
+
+        var alert = Assert.Single(_alerts.Alerts);
+        Assert.Equal(AlertKind.Review, alert.Kind);
+        Assert.Equal("[REVIEW] Case FT-84A2 has an estimate outside the AI range and requires manager review. " +
+                     "Reasons: COST_BELOW_RANGE, DAYS_ABOVE_RANGE.", alert.Text);
+        Assert.Equal(AssessmentService.ReviewAlertText("FT-84A2", ["COST_BELOW_RANGE", "DAYS_ABOVE_RANGE"]), alert.Text);
+    }
+
+    [Fact]
+    public async Task AiServiceDown_SendsNoReviewAlert()
+    {
+        await using var factory = Factory(fakeAi: false);
+        using var technician = await factory.CreateSignedInClientAsync("tech1@fixtrack.local");
+        var id = await technician.CaseIdAsync("FT-84A2");
+
+        using var response = await technician.PutAsJsonAsync($"/api/v1/cases/{id}/assessment", Body(cost: 5000));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Empty(_alerts.Alerts);
     }
 
     private static System.Text.Json.Nodes.JsonObject JsonNodeObject(string json) =>
