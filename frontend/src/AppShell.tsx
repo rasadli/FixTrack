@@ -11,6 +11,7 @@ const roleLabels: Record<Role, string> = {
 }
 
 const activeLink = {
+  flex: { md: '0 0 auto' },
   '&.active': { bgcolor: 'action.selected', color: 'primary.dark', fontWeight: 700 },
 }
 
