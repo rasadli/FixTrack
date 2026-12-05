@@ -63,11 +63,15 @@ Kuma recorded Down for all five drills. Stopping PostgreSQL produced an HTTP 503
 
 ## Backend alerts for integration day
 
-Rashad owns the backend sender. In the checkout used for this guide, the failed-sign-in notifier writes to the backend log. The backend Telegram sender and review notification still need integration. A successful Kuma notification tests only Kuma's delivery path.
+The backend logs both alerts and queues them for Telegram. Set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` in the root `.env`, then run `docker compose up --build -d backend` to apply the settings and build the merged sender. With either value empty, the dispatcher logs that Telegram alerts are off. Kuma has its own notification settings.
 
 | Expected Telegram message | Local demo action | Evidence to check |
 | --- | --- | --- |
 | [SECURITY] Repeated failed sign-ins were detected. | Using a seeded demo account on the local login page, submit ten incorrect passwords within five minutes. | Compare the timestamp of the backend warning with the Telegram message. The default monitor suppresses duplicate alerts for the next five-minute window. |
 | [REVIEW] Case FT-xxxx has an estimate outside the AI range and requires manager review. | With the AI service healthy, sign in as a demo technician. Save an assessment on an editable demo case with an estimate outside the model range and an explanation of at least 20 characters. | Confirm the saved assessment is flagged, the manager sees it awaiting review, and Telegram shows the actual tracking code. |
 
-Use `docker compose logs --since 10m backend` for the backend events. Record receipt and recovery times from the actual chat during integration testing.
+Use `docker compose logs --since 10m backend` to match each alert with its dispatch result. For each test, capture the corresponding message and timestamp in the destination chat. If delivery fails, report the alert type, time and dispatcher warning to Rashad.
+
+On 5 December 2026 at 14:40 Baku time, the isolated demo backend recorded ten HTTP 401 responses and queued the security alert. A technician then saved a flagged assessment on `FT-84A2` with reason `COST_ABOVE_RANGE`. The dispatcher logged two successful Telegram sends at 10:40:30 UTC.
+
+![Telegram chat showing both alerts at 14:40: ten failed sign-ins in five minutes and a manager review for case FT-84A2 with reason COST_ABOVE_RANGE.](../monitoring/screenshots/backend-telegram-alerts.png)
