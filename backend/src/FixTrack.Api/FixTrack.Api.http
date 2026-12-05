@@ -1,139 +1,151 @@
-@FixTrack.Api_HostAddress = http://localhost:5072
-@userA = user-a-token
-@userB = user-b-token
-@admin = admin-token
-# The first POST after restart creates case-105. For later runs, copy the ID from Location.
-@createdCaseId = case-105
+// Example requests for the FixTrack API v2 (Visual Studio 2022 17.12+ or the VS Code REST Client extension).
+// Run the sign-in requests first; later requests reuse their tokens.
+// Docker Compose: http://localhost:8080 · dotnet run: http://localhost:5072
 
-# Each title shows the expected status. Restart the API to reset the in-memory data.
+@baseUrl = http://localhost:5072
+@password = FixTrack123!
 
-### View the anonymous greeting — 200 HTML
-GET {{FixTrack.Api_HostAddress}}/api/v1/greeting
+### Health — 200 {"status":"ok"}
+GET {{baseUrl}}/health
 
-### List user A’s cases — 200
-GET {{FixTrack.Api_HostAddress}}/api/v1/cases
-Authorization: Bearer {{userA}}
+### Database health — 200, or 503 when PostgreSQL is down
+GET {{baseUrl}}/health/db
 
-### List user B’s cases — 200
-GET {{FixTrack.Api_HostAddress}}/api/v1/cases
-Authorization: Bearer {{userB}}
+### Sign in as front desk — 200 with token
+# @name frontDesk
+POST {{baseUrl}}/api/v1/auth/login
+Content-Type: application/json
 
-### List all cases as admin — 200
-GET {{FixTrack.Api_HostAddress}}/api/v1/cases
-Authorization: Bearer {{admin}}
+{ "email": "frontdesk@fixtrack.local", "password": "{{password}}" }
 
-### Page through all cases as admin — 200
-GET {{FixTrack.Api_HostAddress}}/api/v1/cases?page=1&perPage=2
-Authorization: Bearer {{admin}}
+### Sign in as technician — 200 with token
+# @name technician
+POST {{baseUrl}}/api/v1/auth/login
+Content-Type: application/json
 
-### Read user A’s own case — 200
-GET {{FixTrack.Api_HostAddress}}/api/v1/cases/case-101
-Authorization: Bearer {{userA}}
+{ "email": "tech1@fixtrack.local", "password": "{{password}}" }
 
-### Read user B’s case as user A — 404
-GET {{FixTrack.Api_HostAddress}}/api/v1/cases/case-103
-Authorization: Bearer {{userA}}
+### Sign in as manager — 200 with token
+# @name manager
+POST {{baseUrl}}/api/v1/auth/login
+Content-Type: application/json
 
-### Read a nonexistent case — 404
-GET {{FixTrack.Api_HostAddress}}/api/v1/cases/case-999
-Authorization: Bearer {{userA}}
+{ "email": "manager@fixtrack.local", "password": "{{password}}" }
 
-### Create a case as user A — 201, with the new case URL in Location
-POST {{FixTrack.Api_HostAddress}}/api/v1/cases
-Authorization: Bearer {{userA}}
+### Wrong password — 401 "Invalid email or password."
+POST {{baseUrl}}/api/v1/auth/login
+Content-Type: application/json
+
+{ "email": "manager@fixtrack.local", "password": "wrong-password" }
+
+### Current user — 200
+GET {{baseUrl}}/api/v1/auth/me
+Authorization: Bearer {{manager.response.body.$.data.token}}
+
+### No token — 401 UNAUTHORIZED
+GET {{baseUrl}}/api/v1/cases
+
+### Technicians for the assign dropdown — 200
+# @name technicians
+GET {{baseUrl}}/api/v1/users?role=Technician
+Authorization: Bearer {{frontDesk.response.body.$.data.token}}
+
+### Search cases — 200 with meta
+GET {{baseUrl}}/api/v1/cases?q=thinkpad&page=1&perPage=10
+Authorization: Bearer {{frontDesk.response.body.$.data.token}}
+
+### Cases waiting for review — 200
+GET {{baseUrl}}/api/v1/cases?trackingCode=FT-9W4C
+Authorization: Bearer {{manager.response.body.$.data.token}}
+
+### Create a case — 201 with tracking code
+# @name created
+POST {{baseUrl}}/api/v1/cases
+Authorization: Bearer {{frontDesk.response.body.$.data.token}}
 Content-Type: application/json
 
 {
-  "customerName": "Alex Morgan",
-  "device": "Laptop",
-  "issueDescription": "The charging port stops working intermittently.",
-  "caseType": "Repair"
-}
-
-### Replace the newly created case — 200
-PUT {{FixTrack.Api_HostAddress}}/api/v1/cases/{{createdCaseId}}
-Authorization: Bearer {{userA}}
-Content-Type: application/json
-
-{
-  "customerName": "Alex Morgan",
-  "device": "Laptop",
-  "issueDescription": "The charging port stops working intermittently.",
   "caseType": "Repair",
-  "status": "InProgress"
+  "customer": { "name": "Demo Customer", "phone": "+994 50 555 44 33", "email": "demo@example.com" },
+  "deviceCategory": "Laptop",
+  "device": "Asus ZenBook 14",
+  "issueDescription": "Laptop does not charge after a liquid spill.",
+  "assignedTechnicianId": "{{technicians.response.body.$.data[1].id}}"
 }
 
-### Replace user B’s case as user A — 404
-PUT {{FixTrack.Api_HostAddress}}/api/v1/cases/case-103
-Authorization: Bearer {{userA}}
+### Validation errors — 400 with details per field
+POST {{baseUrl}}/api/v1/cases
+Authorization: Bearer {{frontDesk.response.body.$.data.token}}
 Content-Type: application/json
 
-{
-  "customerName": "Alex Morgan",
-  "device": "Laptop",
-  "issueDescription": "The charging port stops working intermittently.",
-  "caseType": "Repair",
-  "status": "InProgress"
-}
+{ "caseType": "Repair", "customer": { "name": "A", "phone": "12" }, "deviceCategory": "Toaster" }
 
-### Delete the newly created case — 200, with data set to null
-DELETE {{FixTrack.Api_HostAddress}}/api/v1/cases/{{createdCaseId}}
-Authorization: Bearer {{userA}}
-
-### Delete user B’s case as user A — 404
-DELETE {{FixTrack.Api_HostAddress}}/api/v1/cases/case-103
-Authorization: Bearer {{userA}}
-
-### List cases without a token — 401
-GET {{FixTrack.Api_HostAddress}}/api/v1/cases
-
-### List cases with an invalid token — 401
-GET {{FixTrack.Api_HostAddress}}/api/v1/cases
-Authorization: Bearer nope
-
-### Create with missing required fields — 400
-POST {{FixTrack.Api_HostAddress}}/api/v1/cases
-Authorization: Bearer {{userA}}
+### Technician cannot create cases — 403 FORBIDDEN
+POST {{baseUrl}}/api/v1/cases
+Authorization: Bearer {{technician.response.body.$.data.token}}
 Content-Type: application/json
 
-{}
+{ "caseType": "Repair", "customer": { "name": "Demo", "phone": "+994500000000" }, "deviceCategory": "Laptop", "device": "Demo laptop", "issueDescription": "Demo issue description." }
 
-### Create with a one-character customer name — 400
-POST {{FixTrack.Api_HostAddress}}/api/v1/cases
-Authorization: Bearer {{userA}}
+### Get the new case — 200
+GET {{baseUrl}}/api/v1/cases/{{created.response.body.$.data.id}}
+Authorization: Bearer {{technician.response.body.$.data.token}}
+
+### Change status — 200, history entry with user and time
+POST {{baseUrl}}/api/v1/cases/{{created.response.body.$.data.id}}/status
+Authorization: Bearer {{technician.response.body.$.data.token}}
 Content-Type: application/json
 
-{
-  "customerName": "A",
-  "device": "Laptop",
-  "issueDescription": "The charging port stops working intermittently.",
-  "caseType": "Repair"
-}
+{ "status": "Diagnosing", "note": "Started diagnosis." }
 
-### Create with a server-managed ownerId — 400
-POST {{FixTrack.Api_HostAddress}}/api/v1/cases
-Authorization: Bearer {{userA}}
+### Assessment far above the AI range without explanation — 400 on "explanation" (needs the AI service running)
+PUT {{baseUrl}}/api/v1/cases/{{created.response.body.$.data.id}}/assessment
+Authorization: Bearer {{technician.response.body.$.data.token}}
 Content-Type: application/json
 
-{
-  "customerName": "Alex Morgan",
-  "device": "Laptop",
-  "issueDescription": "The charging port stops working intermittently.",
-  "caseType": "Repair",
-  "ownerId": "user-b"
-}
+{ "diagnosis": "Liquid damage on the charging circuit.", "partsNeeded": ["charging-ic"], "partsAvailable": true, "estimatedCost": 2000, "estimatedDays": 3 }
 
-### List with an invalid page size — 400
-GET {{FixTrack.Api_HostAddress}}/api/v1/cases?perPage=0
-Authorization: Bearer {{userA}}
+### Same assessment with an explanation — 200, flagged, [REVIEW] alert
+PUT {{baseUrl}}/api/v1/cases/{{created.response.body.$.data.id}}/assessment
+Authorization: Bearer {{technician.response.body.$.data.token}}
+Content-Type: application/json
 
-### Use an unsupported method — 405
-PATCH {{FixTrack.Api_HostAddress}}/api/v1/cases/case-101
-Authorization: Bearer {{userA}}
+{ "diagnosis": "Liquid damage on the charging circuit.", "partsNeeded": ["charging-ic"], "partsAvailable": true, "estimatedCost": 2000, "estimatedDays": 3, "explanation": "Original board must be imported for this model." }
 
-### Create with a plain-text body — 415
-POST {{FixTrack.Api_HostAddress}}/api/v1/cases
-Authorization: Bearer {{userA}}
-Content-Type: text/plain
+### Manager dashboard — 200
+GET {{baseUrl}}/api/v1/dashboard
+Authorization: Bearer {{manager.response.body.$.data.token}}
 
-Laptop needs repair.
+### Manager approves the flagged estimate — 200
+POST {{baseUrl}}/api/v1/cases/{{created.response.body.$.data.id}}/review
+Authorization: Bearer {{manager.response.body.$.data.token}}
+Content-Type: application/json
+
+{ "decision": "Approved", "note": "Import confirmed with the supplier." }
+
+### Close the case — 200
+POST {{baseUrl}}/api/v1/cases/{{created.response.body.$.data.id}}/close
+Authorization: Bearer {{frontDesk.response.body.$.data.token}}
+Content-Type: application/json
+
+{ "outcome": "Repaired" }
+
+### Closed case cannot change status — 409 CONFLICT
+POST {{baseUrl}}/api/v1/cases/{{created.response.body.$.data.id}}/status
+Authorization: Bearer {{technician.response.body.$.data.token}}
+Content-Type: application/json
+
+{ "status": "InRepair" }
+
+### Public tracking without a token — 200, no customer data
+GET {{baseUrl}}/api/v1/public/track/{{created.response.body.$.data.trackingCode}}
+
+### Unknown tracking code — 404
+GET {{baseUrl}}/api/v1/public/track/FT-0000
+
+### Delete the demo case — 200 (manager only)
+DELETE {{baseUrl}}/api/v1/cases/{{created.response.body.$.data.id}}
+Authorization: Bearer {{manager.response.body.$.data.token}}
+
+### Greeting page — 200 HTML
+GET {{baseUrl}}/api/v1/greeting

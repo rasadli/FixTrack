@@ -6,8 +6,8 @@ internal static class TeamMembers
 
     internal static IReadOnlyList<Member> All { get; } =
     [
-        new("Rashad Asadli", "17960", "API contract, project integration, and repair case CRUD."),
-        new("Khavar Jabbarli", "18167", "Mock authentication, request validation, and API error responses."),
-        new("Faig Almuradli", "23168", "Greeting page, example API requests, and greeting page tests.")
+        new("Rashad Asadli", "17960", "Backend: PostgreSQL, JWT sign-in and roles, cases, AI estimate checks, dashboard and Telegram alerts."),
+        new("Khavar Jabbarli", "18167", "Frontend: React app for staff and the public tracking page."),
+        new("Faig Almuradli", "23168", "AI estimate service, Docker Compose, and monitoring with Uptime Kuma and Telegram.")
     ];
 }

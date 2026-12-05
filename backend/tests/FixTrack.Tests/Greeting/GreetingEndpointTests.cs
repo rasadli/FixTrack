@@ -30,11 +30,15 @@ public sealed class GreetingEndpointTests(FixTrackApiFactory factory) : IClassFi
         Assert.Contains("Student ID: 17960", html);
         Assert.Contains("Student ID: 18167", html);
         Assert.Contains("Student ID: 23168", html);
+        Assert.Contains("<code>/api/v1/auth/login</code>", html);
         Assert.Contains("<code>/api/v1/cases</code>", html);
-        Assert.Contains("<code>/api/v1/cases/{id}</code>", html);
+        Assert.Contains("<code>/api/v1/cases/{id}/assessment</code>", html);
+        Assert.Contains("<code>/api/v1/dashboard</code>", html);
+        Assert.Contains("<code>/api/v1/public/track/{trackingCode}</code>", html);
         Assert.Contains("<code>/api/v1/greeting</code>", html);
         Assert.Contains("Running", html);
-        Assert.Contains("API v1", html);
+        Assert.Contains("API v2", html);
+        Assert.Contains("Final project", html);
         Assert.Contains("""<meta name="viewport" content="width=device-width, initial-scale=1">""", html);
     }
 }
