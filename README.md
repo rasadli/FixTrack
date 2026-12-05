@@ -1,408 +1,261 @@
 # FixTrack
 
-FixTrack is a repair, warranty, and return case management system built for **CSCI 3509 — Introduction to Software Engineering**. This repository contains the Assignment 2 deliverable: a REST API for **repair cases** with mock authentication, ownership-based authorization, validation, consistent JSON responses, and an HTML greeting page.
+FixTrack is a repair, warranty and return case management system for an electronics repair shop, built for **CSCI 3509 — Introduction to Software Engineering** (ADA University, Fall 2026, Group 9).
 
-Assignment 2 deliberately uses **in-memory mock data** and **predefined bearer tokens**. There is no database and no real identity provider.
+Front-desk staff register a device and give the customer a tracking code. Technicians record a diagnosis and their cost and time estimate. An AI service predicts a cost range and a completion-time range for the same case; an estimate outside that range is flagged, needs an explanation and goes to a manager for approval. Customers follow their case on a public page with the tracking code, and the team gets Telegram alerts when a service goes down, when someone keeps entering wrong passwords, or when an estimate needs review.
 
-**Demo video:** https://www.youtube.com/watch?v=btv2FdqQit8
+> **Assignment 2** (the in-memory REST API with mock tokens) is preserved unchanged on the [`rest-assignment`](https://github.com/rasadli/FixTrack/tree/rest-assignment) branch.
 
 ---
 
-## 1. Overview
+## Contents
 
-- Resource: repair cases at `/api/v1/cases` (list, read, create, update, delete)
-- Authentication: three predefined bearer tokens (two regular users and one administrator)
-- Authorization: users manage only their own cases; the administrator manages all cases
-- Responses: every JSON response uses the same success or error envelope
-- Greeting page: `GET /api/v1/greeting` returns an HTML page about the project, team, and endpoints
+1. [Features](#1-features)
+2. [Architecture](#2-architecture)
+3. [Run with Docker](#3-run-with-docker)
+4. [Demo accounts and data](#4-demo-accounts-and-data)
+5. [Demo walkthrough](#5-demo-walkthrough)
+6. [Requirements coverage](#6-requirements-coverage)
+7. [Monitoring and alerts](#7-monitoring-and-alerts)
+8. [Tests](#8-tests)
+9. [Development without Docker](#9-development-without-docker)
+10. [Project structure and documentation](#10-project-structure-and-documentation)
+11. [Security](#11-security)
+12. [Limitations](#12-limitations)
+13. [Team and contributions](#13-team-and-contributions)
 
-## 2. Tech stack and project structure
+## 1. Features
 
-- .NET 10, ASP.NET Core (controllers), xUnit + `Microsoft.AspNetCore.Mvc.Testing`
+| Role | Can do |
+|---|---|
+| **Front desk** | Register repair, warranty and return cases; assign a technician; edit customer and device details; change status; close a case with an outcome |
+| **Technician** | See their assigned cases; change status with a note; enter the diagnosis, parts, cost and time estimate and compare it with the AI range |
+| **Manager** | Everything above, plus the dashboard (open, overdue, needs review), approving or rejecting flagged estimates, and deleting cases |
+| **Customer** (no account) | Check status, estimated completion date and approved cost with the tracking code |
 
+Every status change is stored with the user and the time. Cases can be searched by tracking code, customer name, phone, email or device, and filtered by status.
+
+## 2. Architecture
+
+```mermaid
+flowchart LR
+    browser["Browser<br/>staff and customers"]
+    subgraph compose["Docker Compose"]
+        frontend["frontend<br/>React + TypeScript + MUI<br/>nginx :3000"]
+        backend["backend<br/>ASP.NET Core .NET 10<br/>:8080"]
+        ai["ai-service<br/>FastAPI + scikit-learn<br/>:8000"]
+        db[("postgres<br/>PostgreSQL 17")]
+        kuma["uptime-kuma<br/>:3001"]
+    end
+    telegram["Telegram<br/>team chat"]
+
+    browser -->|"pages"| frontend
+    browser -->|"REST + JWT"| backend
+    backend -->|"EF Core"| db
+    backend -->|"POST /predict"| ai
+    backend -->|"[SECURITY] / [REVIEW]"| telegram
+    kuma -->|"health checks"| frontend
+    kuma -->|"/health, /health/db"| backend
+    kuma -->|"/health"| ai
+    kuma -->|"[CRITICAL] / [WARNING]"| telegram
 ```
-backend/
-  FixTrack.slnx
-  src/
-    FixTrack.Api/             HTTP layer: controllers, auth handler, validation filter, error handling, greeting page
-    FixTrack.Application/     Use cases: case service, request/response contracts, envelopes, validation rules
-    FixTrack.Domain/          Domain model: RepairCase, CaseType, CaseStatus
-    FixTrack.Infrastructure/  In-memory case repository and seed data
-  tests/
-    FixTrack.Tests/           Integration tests (WebApplicationFactory)
-docs/
-  API_CONTRACT.md             Agreed API contract
-```
 
-## 3. Prerequisites and installation
+| Service | Technology | Owner | Details |
+|---|---|---|---|
+| `frontend` | React 19, TypeScript, Vite, Material UI, served by nginx | Khavar | [`frontend/README.md`](frontend/README.md) |
+| `backend` | ASP.NET Core (.NET 10), EF Core + Npgsql, JWT | Rashad | [`backend/README.md`](backend/README.md) |
+| `ai-service` | Python, FastAPI, scikit-learn gradient boosting (quantile regression) | Faig | [`ai-service/README.md`](ai-service/README.md), [`docs/AI_SERVICE.md`](docs/AI_SERVICE.md) |
+| `postgres` | PostgreSQL 17 | Rashad (schema) | inside the Docker network only |
+| `uptime-kuma` | Uptime Kuma + Telegram | Faig | [`docs/MONITORING.md`](docs/MONITORING.md) |
 
-- [.NET 10 SDK](https://dotnet.microsoft.com/download)
+The backend is layered: `FixTrack.Api` (controllers, auth, configuration) → `FixTrack.Application` (request/response contracts, validation, use-case interfaces) and `FixTrack.Infrastructure` (EF Core, services, AI and Telegram clients) → `FixTrack.Domain` (entities and business rules such as overdue, needs-review and the AI flag rule).
+
+The browser talks to the backend directly (CORS allows the frontend origins). The backend is the only service that reads the database or calls the AI service. Contracts between the parts are in [`docs/API_V2.md`](docs/API_V2.md) and [`docs/AI_SERVICE_CONTRACT.md`](docs/AI_SERVICE_CONTRACT.md).
+
+## 3. Run with Docker
+
+Requirements: **Git** and **Docker Desktop** (running). Nothing else needs to be installed.
 
 ```powershell
 git clone https://github.com/rasadli/FixTrack.git
 cd FixTrack
-dotnet restore backend/FixTrack.slnx
+Copy-Item .env.example .env
 ```
 
-## 4. Running and testing
+Fill in `.env`:
 
-Start the API from the repository root:
+| Variable | Value |
+|---|---|
+| `POSTGRES_PASSWORD` | any random value (generate it with the command below) |
+| `JWT_SIGNING_KEY` | a random value of at least 32 characters (same command) |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | optional; without them backend alerts are only logged (see [section 7](#7-monitoring-and-alerts)) |
+
+Generate a random value in PowerShell (run it once per variable):
 
 ```powershell
-dotnet run --project backend/src/FixTrack.Api --launch-profile http
+[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(48))
 ```
+
+Start everything:
+
+```powershell
+docker compose up --build
+```
+
+The first build downloads about 1 GB of images and packages; later starts take about a minute. When all services are up:
 
 | What | URL |
 |---|---|
-| API base URL | `http://localhost:5072/api/v1` |
-| Greeting page | `http://localhost:5072/api/v1/greeting` |
-| Swagger UI (Development only) | `http://localhost:5072/swagger` |
-| OpenAPI document (Development only) | `http://localhost:5072/openapi/v1.json` |
+| FixTrack web app | http://localhost:3000 |
+| Public tracking page | http://localhost:3000/track |
+| Backend API | http://localhost:8080 (health: `/health`, `/health/db`) |
+| AI service | http://localhost:8000/health |
+| Uptime Kuma | http://localhost:3001 |
 
-In Swagger UI, click **Authorize**, enter one of the tokens from section 6 (for example `user-a-token`, without the `Bearer` prefix), then use **Try it out** on any endpoint.
+PostgreSQL is not published on a host port. On the first start the backend creates the tables and loads the demo data.
 
-Run the automated tests:
+Stop with `docker compose down`. Delete all data (database and Uptime Kuma settings) with `docker compose down -v`; the next start loads fresh demo data.
 
-```powershell
-dotnet test backend/FixTrack.slnx
+## 4. Demo accounts and data
+
+All demo accounts use the password **`FixTrack123!`** (stored as a PBKDF2 hash).
+
+| Email | Role | Name |
+|---|---|---|
+| `frontdesk@fixtrack.local` | Front desk | Nigar Hasanova |
+| `tech1@fixtrack.local` | Technician | Tural Mammadli |
+| `tech2@fixtrack.local` | Technician | Elvin Guliyev |
+| `manager@fixtrack.local` | Manager | Sevinj Karimova |
+
+The seven demo cases cover every state the dashboard shows. Their dates are relative to when the database was created.
+
+| Tracking code | Case | State |
+|---|---|---|
+| `FT-84A2` | Lenovo ThinkPad, liquid spill | Diagnosing, not assessed yet |
+| `FT-3K9D` | Samsung Galaxy S24, warranty | In repair, estimate within the AI range |
+| `FT-7Q2M` | Sony headphones, return | Received, no technician |
+| `FT-5T8X` | iPad Air | Closed, repaired |
+| `FT-9W4C` | HP Pavilion | Estimate above the AI range, **waiting for manager review** |
+| `FT-2H6P` | iPhone 13 | **Overdue** |
+| `FT-6R3N` | Apple Watch | Flagged estimate, approved by the manager |
+
+## 5. Demo walkthrough
+
+1. Open http://localhost:3000 and sign in as **`frontdesk@fixtrack.local`**. Create a case, assign *Tural Mammadli* and note the tracking code.
+2. Sign in as **`tech1@fixtrack.local`**. The case list shows "assigned to me". Open the new case, change the status to *Diagnosing*, and save an assessment. The page shows the technician's estimate next to the AI range.
+3. Save it again with a cost far above the range: the explanation field becomes required. Add an explanation and save — the estimate is **flagged** and a `[REVIEW]` alert is sent.
+4. Sign in as **`manager@fixtrack.local`**. The dashboard shows open, overdue and needs-review counts, the status chart and the flagged case. Approve it with a note.
+5. As the technician, move the case to *Ready for pickup*; as front desk, close it with the outcome *Repaired*.
+6. Sign out and open **Track a case** with the tracking code: status, dates, approved cost and timeline, without customer data or staff names.
+7. Enter a wrong password 10 times within 5 minutes: a `[SECURITY]` alert is sent.
+8. Run `docker compose stop ai-service`: Uptime Kuma reports `[CRITICAL] FixTrack AI service is unavailable.` within about three minutes, and new assessments are still saved with the message "AI estimate is unavailable". Start it again with `docker compose start ai-service`.
+
+## 6. Requirements coverage
+
+Requirements from the project proposal (*Project Proposal, Group 9*):
+
+| ID | Requirement | Where |
+|---|---|---|
+| FR-01 | Staff sign-in with roles (front desk, technician, manager) | JWT login `POST /api/v1/auth/login`, role checks on every endpoint; login page and role-based menus |
+| FR-02 | Store repair, warranty and return cases with customer, device and issue; tracking code | `POST /api/v1/cases`, PostgreSQL; case form |
+| FR-03 | Status updates record the time and the user | `POST /api/v1/cases/{id}/status`, `status_changes` table; status dialog and timeline |
+| FR-04 | Technician records diagnosis, notes, parts, cost, time and completion date | `PUT /api/v1/cases/{id}/assessment`; assessment form |
+| FR-05 | Search by tracking code, customer and status | `GET /api/v1/cases?status=&q=&trackingCode=`; case list filters |
+| FR-06 | Public tracking page by code, without personal data | `GET /api/v1/public/track/{code}` (rate-limited); `/track` page |
+| FR-07 | Completion date, closure date and outcome | `POST /api/v1/cases/{id}/close`; close dialog |
+| FR-08 | Manager dashboard: open, overdue, needs review | `GET /api/v1/dashboard`; dashboard page |
+| FR-09 | AI cost estimate | AI service `POST /predict` (10th–90th percentile cost range) |
+| FR-10 | AI completion-time range | same model, time range in days |
+| FR-11 | Flag technician estimates outside the AI range | backend flag rule with reasons (`COST_ABOVE_RANGE`, …); highlighted in the UI |
+| FR-12 | Explanation required for flagged estimates | backend returns 400 on `explanation`; UI makes the field required |
+| FR-13 | Store predictions, estimates, manager decisions and results | `ai_predictions`, `case_assessments`, `manager_reviews` tables; `POST /api/v1/cases/{id}/review`; evaluation in [`docs/AI_SERVICE.md`](docs/AI_SERVICE.md) |
+| Monitoring | Health monitoring and Telegram alerts | Uptime Kuma (5 monitors), backend `[SECURITY]` and `[REVIEW]` alerts |
+
+If the AI service is down or slow, the assessment is still saved without a range and is not flagged, so the shop keeps working.
+
+## 7. Monitoring and alerts
+
+| Alert | Sent by | When |
+|---|---|---|
+| `[CRITICAL] FixTrack web application is unavailable.` | Uptime Kuma | frontend fails 3 checks |
+| `[CRITICAL] FixTrack backend is unavailable.` | Uptime Kuma | backend `/health` fails 3 checks |
+| `[CRITICAL] FixTrack database connection failed.` | Uptime Kuma | backend `/health/db` fails 3 checks |
+| `[WARNING] FixTrack backend response time exceeded two seconds.` | Uptime Kuma | 3 slow checks |
+| `[CRITICAL] FixTrack AI service is unavailable.` | Uptime Kuma | AI `/health` fails 3 checks |
+| `[SECURITY] Repeated failed sign-ins were detected.` | backend | 10 wrong passwords (any accounts) within 5 minutes; at most one per 5 minutes |
+| `[REVIEW] Case FT-xxxx has an estimate outside the AI range and requires manager review.` | backend | a flagged estimate is saved |
+
+Uptime Kuma is set up in its web UI; [`docs/MONITORING.md`](docs/MONITORING.md) has the step-by-step setup, the Telegram bot setup and how to test each alert. The backend sends its alerts when `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` are in `.env`; it always writes them to its log as well (`docker compose logs backend`).
+
+## 8. Tests
+
+| Part | Command | What is covered |
+|---|---|---|
+| Backend | `dotnet test backend/FixTrack.slnx` (needs Docker: tests start their own PostgreSQL) | 164 tests: domain rules, database, auth and roles, every endpoint, validation, AI client failures, alerts and Telegram sending |
+| Frontend | in `frontend/`: `npm ci`, `npm test`, `npm run lint`, `npm run build` | 15 tests: sign-in and sessions, role guards, public tracking, case list filters, create/edit forms, status/close/delete, AI explanation flow, dashboard |
+| AI service | `docker compose run --rm --no-deps ai-service python -m pytest -q -p no:cacheprovider` | health, predictions, validation, high workloads, expected effects, model unavailable |
+| AI model | `docker compose run --rm --no-deps ai-service python -m training.evaluate` | interval coverage and MAE on held-out simulated cases |
+
+The whole system was also tested end to end on `main` on 3 December 2026 with `docker compose up --build`: all five services healthy, and the full flow above (sign-in, create, status, assessment with a real AI range, flag and explanation, dashboard, review, close, public tracking) passed.
+
+## 9. Development without Docker
+
+Each part can run on its own for development:
+
+- **Backend:** PostgreSQL in Docker on port 55432 and `dotnet run --project backend/src/FixTrack.Api` (Swagger at http://localhost:5072/swagger). See [`backend/README.md`](backend/README.md).
+- **Frontend:** `npm ci` and `npm run dev` in `frontend/` (http://localhost:5173). See [`frontend/README.md`](frontend/README.md).
+- **AI service:** Docker only. See [`ai-service/README.md`](ai-service/README.md).
+
+## 10. Project structure and documentation
+
+```
+backend/            ASP.NET Core API, EF Core migrations, xUnit tests, Dockerfile
+frontend/           React app, Vitest tests, Dockerfile + nginx config
+ai-service/         FastAPI service, training and evaluation scripts, trained model, pytest tests
+monitoring/         Uptime Kuma screenshots
+docs/               contracts and guides (below)
+docker-compose.yml  all five services
+.env.example        settings and secrets template (copy to .env)
 ```
 
-Example requests for every scenario are in [`backend/src/FixTrack.Api/FixTrack.Api.http`](backend/src/FixTrack.Api/FixTrack.Api.http). They can be sent from Visual Studio or the VS Code REST Client extension.
+| Document | Contents |
+|---|---|
+| [`docs/API_V2.md`](docs/API_V2.md) | Backend REST API: endpoints, roles, request and response shapes, rules |
+| [`docs/AI_SERVICE_CONTRACT.md`](docs/AI_SERVICE_CONTRACT.md) | `/predict` contract between backend and AI service |
+| [`docs/AI_SERVICE.md`](docs/AI_SERVICE.md) | Model, features, simulated data, evaluation results |
+| [`docs/MONITORING.md`](docs/MONITORING.md) | Uptime Kuma and Telegram setup, alert tests |
+| [`backend/README.md`](backend/README.md) | Backend setup, configuration, alerts |
+| [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md) | Assignment 2 API (kept for reference) |
 
-## 5. In-memory data
+## 11. Security
 
-No database is needed. Cases are stored in memory, so **all changes are lost and the data below is restored every time the application restarts.**
+- Passwords are stored as PBKDF2 hashes; sign-in errors do not reveal whether an email exists.
+- JWT access tokens (8 hours) signed with `JWT_SIGNING_KEY`; the backend refuses to start without a strong key outside development.
+- Every API endpoint except sign-in, public tracking and health checks requires a token, and each action checks the user's role; 401 and 403 responses use the standard error envelope.
+- The public tracking page shows no customer data or staff names and is rate-limited (30 lookups per minute per address) so tracking codes cannot be guessed in bulk.
+- Secrets live only in `.env`, which git ignores; the Telegram bot token is never written to logs.
+- Containers run as non-root users; PostgreSQL is reachable only inside the Docker network.
 
-| ID | Tracking code | Owner | Device | Type | Status |
-|---|---|---|---|---|---|
-| `case-101` | `FT-84A2` | `user-a` | Laptop | Repair | Open |
-| `case-102` | `FT-3K9D` | `user-a` | Smartphone | Warranty | InProgress |
-| `case-103` | `FT-7Q2M` | `user-b` | Headphones | Return | Open |
-| `case-104` | `FT-5T8X` | `user-b` | Tablet | Repair | Completed |
+## 12. Limitations
 
-New cases get IDs from `case-105` upward and a generated tracking code. `case-999` never exists and is used to demonstrate 404 responses.
+- The AI model is trained on **simulated** repair data (3,000 generated cases), so its ranges show how the system works, not real shop prices. Real outcomes stored in FR-13 tables would be needed to retrain it.
+- Alerts are held in memory until sent; alerts waiting during a backend restart are lost (they are still in the log).
+- Staff accounts are created by the demo seed; there is no user-management screen.
 
-## 6. Authentication and authorization
+## 13. Team and contributions
 
-Send a token in the `Authorization` header:
-
-```
-Authorization: Bearer user-a-token
-```
-
-| Token | User ID | Role | Access |
+| Member | Student ID | GitHub | Final project contribution |
 |---|---|---|---|
-| `user-a-token` | `user-a` | User | Own cases only |
-| `user-b-token` | `user-b` | User | Own cases only |
-| `admin-token` | `admin` | Administrator | All cases |
+| Rashad Asadli | 17960 | [@rasadli](https://github.com/rasadli) | Backend: API and AI contracts, PostgreSQL schema and migrations, demo data, JWT sign-in and roles, cases and status history, assessment with AI client and flag rules, manager review, dashboard, public tracking, Telegram alerts, backend Docker image and tests; project plan and final README |
+| Khavar Jabbarli | 18167 | [@khavarjavar](https://github.com/khavarjavar) | Frontend: React app, API client, sign-in and role-based navigation, case list, forms and detail page, assessment and review screens, manager dashboard, public tracking page, tests |
+| Faig Almuradli | 23168 | [@falmuradli](https://github.com/falmuradli) | AI service (simulated data, quantile models, `/predict`, evaluation, tests), Docker Compose for all services, frontend container, Uptime Kuma monitoring with Telegram, monitoring and AI documentation |
 
-- A missing token, an unknown token, or a non-Bearer scheme returns **401 `UNAUTHORIZED`**.
-- The greeting page needs no token.
-- A new case is always owned by the user whose token created it. The owner cannot be set or changed through the request body; sending `ownerId` (or any other server-managed field) returns 400.
-- **Cross-user access returns 404, not 403.** When user A requests one of user B's cases, the API answers exactly as if the case did not exist (`404 NOT_FOUND`, "Case not found."). Returning 403 would confirm that the ID belongs to someone else; 404 reveals nothing about other users' data.
+Each member worked on feature branches from their own GitHub account and merged them into `main` through pull requests (#11–#29 for the final project). Details per member: [CONTRIBUTORS.md](CONTRIBUTORS.md).
 
-## 7. API reference
-
-All endpoints except the greeting page require a bearer token. Request bodies must be JSON (`Content-Type: application/json`).
-
-| Method | Path | Success | Purpose |
-|---|---|---|---|
-| GET | `/api/v1/cases` | 200 | List the requester's cases (admin: all), paginated |
-| GET | `/api/v1/cases/{id}` | 200 | Get one case |
-| POST | `/api/v1/cases` | 201 + `Location` | Create a case owned by the requester |
-| PUT | `/api/v1/cases/{id}` | 200 | Replace a case's editable fields |
-| DELETE | `/api/v1/cases/{id}` | 200 | Delete a case |
-| GET | `/api/v1/greeting` | 200 (`text/html; charset=utf-8`) | Project and team page (no token) |
-
-### Fields and validation
-
-| Field | In | Rules |
-|---|---|---|
-| `customerName` | POST, PUT | required, 2–100 characters |
-| `device` | POST, PUT | required, 2–100 characters |
-| `issueDescription` | POST, PUT | required, 10–1000 characters |
-| `caseType` | POST, PUT | required: `Repair`, `Warranty`, or `Return` |
-| `status` | PUT only | required: `Open`, `InProgress`, or `Completed` (new cases always start as `Open`) |
-
-- Strings are trimmed; empty or whitespace-only values count as missing.
-- PUT is a **full replacement**: all five fields are required.
-- Unknown fields, including server-managed `id`, `trackingCode`, `ownerId`, `createdAt`, and `updatedAt`, are rejected with 400.
-- Malformed JSON, wrong value types, invalid enum values, and an empty body return 400.
-
-Query parameters for `GET /api/v1/cases`:
-
-| Parameter | Default | Allowed |
-|---|---|---|
-| `page` | 1 | integer ≥ 1 |
-| `perPage` | 10 | integer 1–50 |
-
-Results are ordered by `createdAt`, then `id`. Invalid values return 400.
-
-The examples below are real responses from the running application.
-
-### GET /api/v1/cases — list cases
-
-```http
-GET /api/v1/cases?page=1&perPage=10
-Authorization: Bearer user-a-token
-```
-
-`200 OK`
-
-```json
-{
-  "success": true,
-  "message": "Cases retrieved.",
-  "data": [
-    {
-      "id": "case-101",
-      "trackingCode": "FT-84A2",
-      "ownerId": "user-a",
-      "customerName": "Aylin Mammadova",
-      "device": "Laptop",
-      "issueDescription": "Laptop does not power on after a liquid spill on the keyboard.",
-      "caseType": "Repair",
-      "status": "Open",
-      "createdAt": "2026-11-02T09:15:00+00:00"
-    },
-    {
-      "id": "case-102",
-      "trackingCode": "FT-3K9D",
-      "ownerId": "user-a",
-      "customerName": "Murad Huseynov",
-      "device": "Smartphone",
-      "issueDescription": "Touchscreen stops responding intermittently; device is under warranty.",
-      "caseType": "Warranty",
-      "status": "InProgress",
-      "createdAt": "2026-11-04T14:30:00+00:00",
-      "updatedAt": "2026-11-06T10:00:00+00:00"
-    }
-  ],
-  "meta": {
-    "total": 2,
-    "page": 1,
-    "perPage": 10,
-    "totalPages": 1
-  }
-}
-```
-
-**Headers:** `Authorization: Bearer <token>` (any of the three tokens). Users see only their own cases; the administrator sees all cases.
-
-**Query:** `page`, `perPage` (optional, see the table above).
-
-**Errors:** `401 UNAUTHORIZED` (missing or invalid token) · `400 VALIDATION_ERROR` (`page` or `perPage` is not a valid integer or out of range).
-
-### GET /api/v1/cases/{id} — get one case
-
-```http
-GET /api/v1/cases/case-101
-Authorization: Bearer user-a-token
-```
-
-`200 OK`
-
-```json
-{
-  "success": true,
-  "message": "Case retrieved.",
-  "data": {
-    "id": "case-101",
-    "trackingCode": "FT-84A2",
-    "ownerId": "user-a",
-    "customerName": "Aylin Mammadova",
-    "device": "Laptop",
-    "issueDescription": "Laptop does not power on after a liquid spill on the keyboard.",
-    "caseType": "Repair",
-    "status": "Open",
-    "createdAt": "2026-11-02T09:15:00+00:00"
-  }
-}
-```
-
-**Headers:** `Authorization: Bearer <token>` (any of the three tokens). A user gets their own case; an administrator gets any case.
-
-**Path:** `id`, the case ID, for example `case-101`.
-
-**Errors:** `401 UNAUTHORIZED` · `404 NOT_FOUND` (the case does not exist, or belongs to another user).
-
-### POST /api/v1/cases — create a case
-
-```http
-POST /api/v1/cases
-Authorization: Bearer user-a-token
-Content-Type: application/json
-
-{
-  "customerName": "Nigar Karimova",
-  "device": "Smartwatch",
-  "issueDescription": "Battery drains within a few hours after the last update.",
-  "caseType": "Warranty"
-}
-```
-
-`201 Created` with `Location: http://localhost:5072/api/v1/cases/case-105`
-
-```json
-{
-  "success": true,
-  "message": "Case created.",
-  "data": {
-    "id": "case-105",
-    "trackingCode": "FT-BJJA",
-    "ownerId": "user-a",
-    "customerName": "Nigar Karimova",
-    "device": "Smartwatch",
-    "issueDescription": "Battery drains within a few hours after the last update.",
-    "caseType": "Warranty",
-    "status": "Open",
-    "createdAt": "2026-11-21T17:21:09.3582185+00:00"
-  }
-}
-```
-
-**Headers:** `Authorization: Bearer <token>` and `Content-Type: application/json` (any of the three tokens). The new case is always owned by the requester.
-
-**Errors:** `401 UNAUTHORIZED` · `400 VALIDATION_ERROR` (missing field, wrong length or type, invalid `caseType`, unknown field such as `ownerId`, malformed JSON, empty body) · `415 UNSUPPORTED_MEDIA_TYPE` (body is not JSON).
-
-### PUT /api/v1/cases/{id} — replace a case
-
-```http
-PUT /api/v1/cases/case-105
-Authorization: Bearer user-a-token
-Content-Type: application/json
-
-{
-  "customerName": "Nigar Karimova",
-  "device": "Smartwatch",
-  "issueDescription": "Battery replaced under warranty; awaiting final test.",
-  "caseType": "Warranty",
-  "status": "InProgress"
-}
-```
-
-`200 OK`
-
-```json
-{
-  "success": true,
-  "message": "Case updated.",
-  "data": {
-    "id": "case-105",
-    "trackingCode": "FT-BJJA",
-    "ownerId": "user-a",
-    "customerName": "Nigar Karimova",
-    "device": "Smartwatch",
-    "issueDescription": "Battery replaced under warranty; awaiting final test.",
-    "caseType": "Warranty",
-    "status": "InProgress",
-    "createdAt": "2026-11-21T17:21:09.3582185+00:00",
-    "updatedAt": "2026-11-21T17:21:10.0381685+00:00"
-  }
-}
-```
-
-**Headers:** `Authorization: Bearer <token>` and `Content-Type: application/json` (any of the three tokens). A user can replace only their own case; an administrator can replace any case.
-
-**Path:** `id`, the case ID.
-
-**Errors:** `401 UNAUTHORIZED` · `400 VALIDATION_ERROR` (same body rules as POST; `status` is also required) · `404 NOT_FOUND` (the case does not exist, or belongs to another user) · `415 UNSUPPORTED_MEDIA_TYPE`.
-
-### DELETE /api/v1/cases/{id} — delete a case
-
-```http
-DELETE /api/v1/cases/case-105
-Authorization: Bearer user-a-token
-```
-
-`200 OK`
-
-```json
-{
-  "success": true,
-  "message": "Case deleted.",
-  "data": null
-}
-```
-
-**Headers:** `Authorization: Bearer <token>` (any of the three tokens). A user can delete only their own case; an administrator can delete any case.
-
-**Path:** `id`, the case ID.
-
-**Errors:** `401 UNAUTHORIZED` · `404 NOT_FOUND` (the case does not exist, or belongs to another user).
-
-## 8. Response format and error codes
-
-Success (single item):
-
-```json
-{ "success": true, "message": "Case retrieved.", "data": { } }
-```
-
-Success (list) adds pagination metadata:
-
-```json
-{ "success": true, "message": "Cases retrieved.", "data": [ ], "meta": { "total": 2, "page": 1, "perPage": 10, "totalPages": 1 } }
-```
-
-Error. `details` is present only for validation errors. This is a real response to a POST with `"customerName": "A"` and `"issueDescription": "short"`:
-
-```json
-{
-  "success": false,
-  "error": {
-    "code": "VALIDATION_ERROR",
-    "message": "Invalid request.",
-    "details": [
-      { "field": "customerName", "message": "customerName must be between 2 and 100 characters." },
-      { "field": "issueDescription", "message": "issueDescription must be between 10 and 1000 characters." }
-    ]
-  }
-}
-```
-
-| HTTP | Code | When |
-|---|---|---|
-| 400 | `VALIDATION_ERROR` | Invalid body or query parameters, unknown fields, malformed JSON |
-| 401 | `UNAUTHORIZED` | Missing or invalid token |
-| 404 | `NOT_FOUND` | Case does not exist or belongs to another user ("Case not found."); unknown route ("The requested resource does not exist.") |
-| 405 | `METHOD_NOT_ALLOWED` | Unsupported method, e.g. `PATCH /api/v1/cases/case-101` |
-| 415 | `UNSUPPORTED_MEDIA_TYPE` | POST/PUT body is not JSON |
-| 500 | `INTERNAL_ERROR` | Unexpected error; no internal details are exposed |
-
-- **403 `FORBIDDEN`** is reserved but not used, because cross-user access returns 404 (see section 6).
-- **409 Conflict** is never returned: IDs and tracking codes are generated by the server and there are no unique client-supplied fields, so no request can conflict with existing data.
-
-## 9. Demo scenarios
-
-Every scenario below has a matching request in [`FixTrack.Api.http`](backend/src/FixTrack.Api/FixTrack.Api.http). Restart the API first so the seed data is fresh.
-
-| # | Scenario | Request | Expected |
-|---|---|---|---|
-| 1 | Successful CRUD | List user A's cases → read `case-101` → create → replace → delete | 200, 200, 201 + `Location`, 200, 200 with `data: null` |
-| 2 | Authentication failures | `GET /api/v1/cases` without a token; with `Bearer nope` | 401 `UNAUTHORIZED` |
-| 3 | Authorization failures | User A reads, replaces, or deletes `case-103` (user B's) | 404 "Case not found." |
-| 4 | Administrator access | `GET /api/v1/cases` and `GET /api/v1/cases/case-103` with `admin-token` | 200, all four cases |
-| 5 | Validation errors | Missing fields; one-character `customerName`; unknown `ownerId`; `?perPage=0` | 400 `VALIDATION_ERROR` with `details` |
-| 6 | Nonexistent resource | `GET /api/v1/cases/case-999` | 404 `NOT_FOUND` |
-| 7 | HTML greeting page | `GET /api/v1/greeting` without a token | 200 `text/html; charset=utf-8` |
-
-## 10. Team and contributions
-
-| Member | Student ID | Contribution |
-|---|---|---|
-| Rashad Asadli | 17960 | Designed the shared API contract that the team built on and implemented repair case CRUD: the in-memory repository with seed data, the case service with ownership rules, the cases controller, and the CRUD and ownership tests. Integrated and reviewed the feature branches, and wrote the README and CONTRIBUTORS file. |
-| Khavar Jabbarli | 18167 | Implemented mock bearer-token authentication, request body validation, and the JSON error responses for 401, 404, 405, 415, and 500, with tests for each. |
-| Faig Almuradli | 23168 | Built the HTML greeting page, wrote the example API requests, and added the greeting page tests. |
-
-GitHub accounts and detailed responsibilities are listed in [CONTRIBUTORS.md](CONTRIBUTORS.md).
-
-Every member developed on their own feature branch (`feature/api-contract`, `feature/cases-core`, `feature/mock-auth-validation`, `feature/greeting-docs-demo`) and merged it into `main` through a pull request.
-
-Output of `git shortlog -sn --all`, taken just before this final README update (identities merged through `.mailmap`):
+Commits on `main` for the final project (from 29 November 2026, merge commits excluded, identities merged with `.mailmap`), output of `git shortlog -sn --no-merges --since=2026-11-29 main`:
 
 ```
-    30	Rashad Asadli
-     5	Khavar Jabbarli
-     4	Faig Almuradli
+    11	Rashad Asadli
+     6	Faig Almuradli
+     6	Khavar Jabbarli
 ```

@@ -48,9 +48,9 @@ internal static class GreetingPage
               <main>
                 <header>
                   <h1>FixTrack</h1>
-                  <p>A repair, warranty, and return case management system for electronics repair shops: staff and customers log device cases and track them from intake to completion.</p>
-                  <p>CSCI 3509 · Introduction to Software Engineering</p>
-                  <p class="status"><strong>Running</strong> · API v1</p>
+                  <p>A repair, warranty, and return case management system for electronics repair shops: staff register and assess device cases, an AI service checks cost and time estimates, managers review flagged estimates, and customers track their case with a tracking code.</p>
+                  <p>CSCI 3509 · Introduction to Software Engineering · Final project</p>
+                  <p class="status"><strong>Running</strong> · API v2 (paths under <code>/api/v1</code>)</p>
                   <p>Generated at {{timestamp}} (UTC)</p>
                 </header>
                 <section>
@@ -65,12 +65,22 @@ internal static class GreetingPage
                     <table>
                       <thead><tr><th scope="col">Method</th><th scope="col">Path</th><th scope="col">Purpose</th><th scope="col">Access</th></tr></thead>
                       <tbody>
-                        <tr><td>GET</td><td><code>/api/v1/cases</code></td><td>List visible cases with pagination</td><td>Bearer token</td></tr>
-                        <tr><td>GET</td><td><code>/api/v1/cases/{id}</code></td><td>Get one case</td><td>Bearer token</td></tr>
-                        <tr><td>POST</td><td><code>/api/v1/cases</code></td><td>Create a case owned by the requester</td><td>Bearer token</td></tr>
-                        <tr><td>PUT</td><td><code>/api/v1/cases/{id}</code></td><td>Replace a case’s editable fields</td><td>Bearer token</td></tr>
-                        <tr><td>DELETE</td><td><code>/api/v1/cases/{id}</code></td><td>Delete a case</td><td>Bearer token</td></tr>
-                        <tr><td>GET</td><td><code>/api/v1/greeting</code></td><td>View the project and team page</td><td>Anonymous</td></tr>
+                        <tr><td>POST</td><td><code>/api/v1/auth/login</code></td><td>Sign in and receive a JWT</td><td>Anonymous</td></tr>
+                        <tr><td>GET</td><td><code>/api/v1/auth/me</code></td><td>Current user</td><td>Any role</td></tr>
+                        <tr><td>GET</td><td><code>/api/v1/cases</code></td><td>List and search cases</td><td>Any role</td></tr>
+                        <tr><td>POST</td><td><code>/api/v1/cases</code></td><td>Create a case with a tracking code</td><td>Front desk, Manager</td></tr>
+                        <tr><td>GET</td><td><code>/api/v1/cases/{id}</code></td><td>Full case with history, assessment, AI range and review</td><td>Any role</td></tr>
+                        <tr><td>PUT</td><td><code>/api/v1/cases/{id}</code></td><td>Edit customer, device and technician</td><td>Front desk, Manager</td></tr>
+                        <tr><td>DELETE</td><td><code>/api/v1/cases/{id}</code></td><td>Delete a case</td><td>Manager</td></tr>
+                        <tr><td>POST</td><td><code>/api/v1/cases/{id}/status</code></td><td>Change status (recorded with user and time)</td><td>Any role</td></tr>
+                        <tr><td>PUT</td><td><code>/api/v1/cases/{id}/assessment</code></td><td>Technician estimate, checked against the AI range</td><td>Technician, Manager</td></tr>
+                        <tr><td>POST</td><td><code>/api/v1/cases/{id}/review</code></td><td>Approve or reject a flagged estimate</td><td>Manager</td></tr>
+                        <tr><td>POST</td><td><code>/api/v1/cases/{id}/close</code></td><td>Close with an outcome</td><td>Front desk, Manager</td></tr>
+                        <tr><td>GET</td><td><code>/api/v1/dashboard</code></td><td>Open, overdue and needs-review cases</td><td>Manager</td></tr>
+                        <tr><td>GET</td><td><code>/api/v1/users?role=Technician</code></td><td>Technicians for assignment</td><td>Front desk, Manager</td></tr>
+                        <tr><td>GET</td><td><code>/api/v1/public/track/{trackingCode}</code></td><td>Case status for customers</td><td>Anonymous</td></tr>
+                        <tr><td>GET</td><td><code>/health, /health/db</code></td><td>Service and database health</td><td>Anonymous</td></tr>
+                        <tr><td>GET</td><td><code>/api/v1/greeting</code></td><td>This page</td><td>Anonymous</td></tr>
                       </tbody>
                     </table>
                   </div>
