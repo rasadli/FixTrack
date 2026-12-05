@@ -1,3 +1,4 @@
+using FixTrack.Application.Alerts;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -7,10 +8,12 @@ namespace FixTrack.Application.Security;
 // the next alert can only come after another full window, so an ongoing attack does not flood the channel.
 public sealed class FailedSignInMonitor(
     TimeProvider timeProvider,
-    ISecurityAlertNotifier notifier,
+    IAlertNotifier notifier,
     IOptions<FailedSignInOptions> options,
     ILogger<FailedSignInMonitor> logger)
 {
+    public const string AlertText = "[SECURITY] Repeated failed sign-ins were detected.";
+
     private readonly Queue<DateTimeOffset> _failures = new();
     private readonly Lock _lock = new();
     private DateTimeOffset _quietUntil = DateTimeOffset.MinValue;
@@ -31,9 +34,9 @@ public sealed class FailedSignInMonitor(
         }
     }
 
-    public async Task RecordFailureAsync(string? remoteAddress)
+    public void RecordFailure(string? remoteAddress)
     {
-        SecurityAlert? alert = null;
+        Alert? alert = null;
         int count;
 
         lock (_lock)
@@ -46,10 +49,8 @@ public sealed class FailedSignInMonitor(
             if (count >= Threshold && now >= _quietUntil)
             {
                 _quietUntil = now + Window;
-                alert = new SecurityAlert(
-                    "Repeated failed sign-ins",
-                    $"{count} failed sign-ins in the last {Window.TotalMinutes:0} minutes.",
-                    now);
+                alert = new Alert(AlertKind.Security,
+                    $"{AlertText} {count} failed sign-ins in the last {Window.TotalMinutes:0} minutes.", now);
             }
         }
 
@@ -62,12 +63,11 @@ public sealed class FailedSignInMonitor(
 
         try
         {
-            // Not tied to the request: the alert should go out even if the client disconnects.
-            await notifier.NotifyAsync(alert, CancellationToken.None);
+            notifier.Notify(alert);
         }
         catch (Exception exception)
         {
-            logger.LogError(exception, "Could not send the security alert.");
+            logger.LogError(exception, "Could not queue the security alert.");
         }
     }
 

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using FixTrack.Application.Alerts;
 using FixTrack.Application.Security;
 using FixTrack.Tests.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,32 +15,33 @@ public sealed class FailedSignInMonitorTests
     private readonly RecordingNotifier _notifier = new();
 
     [Fact]
-    public async Task AlertsOnce_WhenTheThresholdIsReachedInsideTheWindow()
+    public void AlertsOnce_WhenTheThresholdIsReachedInsideTheWindow()
     {
         var monitor = CreateMonitor();
 
         for (var i = 0; i < 9; i++)
         {
-            await monitor.RecordFailureAsync("10.0.0.1");
+            monitor.RecordFailure("10.0.0.1");
             _time.Advance(TimeSpan.FromSeconds(20));
         }
         Assert.Empty(_notifier.Alerts);
 
-        await monitor.RecordFailureAsync("10.0.0.1");
-        await monitor.RecordFailureAsync("10.0.0.1");
+        monitor.RecordFailure("10.0.0.1");
+        monitor.RecordFailure("10.0.0.1");
 
         var alert = Assert.Single(_notifier.Alerts);
-        Assert.Equal("10 failed sign-ins in the last 5 minutes.", alert.Message);
+        Assert.Equal(AlertKind.Security, alert.Kind);
+        Assert.Equal("[SECURITY] Repeated failed sign-ins were detected. 10 failed sign-ins in the last 5 minutes.", alert.Text);
     }
 
     [Fact]
-    public async Task DoesNotAlert_WhenFailuresAreSpreadOutsideTheWindow()
+    public void DoesNotAlert_WhenFailuresAreSpreadOutsideTheWindow()
     {
         var monitor = CreateMonitor();
 
         for (var i = 0; i < 30; i++)
         {
-            await monitor.RecordFailureAsync(null);
+            monitor.RecordFailure(null);
             _time.Advance(TimeSpan.FromSeconds(34)); // at most 9 failures fit in 5 minutes
         }
 
@@ -48,37 +50,36 @@ public sealed class FailedSignInMonitorTests
     }
 
     [Fact]
-    public async Task AlertsAgain_OnlyAfterAQuietWindow()
+    public void AlertsAgain_OnlyAfterAQuietWindow()
     {
         var monitor = CreateMonitor();
 
-        for (var i = 0; i < 10; i++) await monitor.RecordFailureAsync(null);
+        for (var i = 0; i < 10; i++) monitor.RecordFailure(null);
         _time.Advance(TimeSpan.FromMinutes(4));
-        for (var i = 0; i < 10; i++) await monitor.RecordFailureAsync(null);
+        for (var i = 0; i < 10; i++) monitor.RecordFailure(null);
         Assert.Single(_notifier.Alerts);
 
         _time.Advance(TimeSpan.FromMinutes(1));
-        await monitor.RecordFailureAsync(null);
+        monitor.RecordFailure(null);
 
         Assert.Equal(2, _notifier.Alerts.Count);
     }
 
     [Fact]
-    public async Task NotifierFailure_DoesNotBreakSignIn()
+    public void NotifierFailure_DoesNotBreakSignIn()
     {
         var monitor = new FailedSignInMonitor(_time, new ThrowingNotifier(),
             Options.Create(new FailedSignInOptions { Threshold = 1 }), NullLogger<FailedSignInMonitor>.Instance);
 
-        await monitor.RecordFailureAsync(null);
+        monitor.RecordFailure(null);
     }
 
     private FailedSignInMonitor CreateMonitor() =>
         new(_time, _notifier, Options.Create(new FailedSignInOptions()), NullLogger<FailedSignInMonitor>.Instance);
 
-    private sealed class ThrowingNotifier : ISecurityAlertNotifier
+    private sealed class ThrowingNotifier : IAlertNotifier
     {
-        public Task NotifyAsync(SecurityAlert alert, CancellationToken cancellationToken) =>
-            throw new HttpRequestException("Telegram is down");
+        public void Notify(Alert alert) => throw new InvalidOperationException("Queue is broken");
     }
 }
 
@@ -94,7 +95,7 @@ public sealed class FailedSignInEndpointTests(PostgresFixture postgres)
             ConnectionString = postgres.NewDatabaseConnectionString(),
             MigrateOnStartup = true,
             SeedDemoData = true,
-            ConfigureServices = services => services.AddSingleton<ISecurityAlertNotifier>(notifier)
+            ConfigureServices = services => services.AddSingleton<IAlertNotifier>(notifier)
         };
         using var client = factory.CreateClient();
 
@@ -118,7 +119,7 @@ public sealed class FailedSignInEndpointTests(PostgresFixture postgres)
             ConnectionString = postgres.NewDatabaseConnectionString(),
             MigrateOnStartup = true,
             Settings = { ["Security:FailedSignIns:Threshold"] = "1" },
-            ConfigureServices = services => services.AddSingleton<ISecurityAlertNotifier>(notifier)
+            ConfigureServices = services => services.AddSingleton<IAlertNotifier>(notifier)
         };
 
         using var response = await factory.CreateClient().PostAsJsonAsync("/api/v1/auth/login", new { email = "manager@fixtrack.local" });
@@ -128,19 +129,18 @@ public sealed class FailedSignInEndpointTests(PostgresFixture postgres)
     }
 }
 
-public sealed class RecordingNotifier : ISecurityAlertNotifier
+public sealed class RecordingNotifier : IAlertNotifier
 {
-    private readonly List<SecurityAlert> _alerts = [];
+    private readonly List<Alert> _alerts = [];
 
-    public IReadOnlyList<SecurityAlert> Alerts
+    public IReadOnlyList<Alert> Alerts
     {
         get { lock (_alerts) return [.. _alerts]; }
     }
 
-    public Task NotifyAsync(SecurityAlert alert, CancellationToken cancellationToken)
+    public void Notify(Alert alert)
     {
         lock (_alerts) _alerts.Add(alert);
-        return Task.CompletedTask;
     }
 }
 

@@ -185,7 +185,7 @@ What happens:
 
 - Overdue = `estimatedCompletionDate < today (UTC)` and status ≠ `ReadyForPickup`/`Closed`.
 - Needs review = flagged, no manager review yet, and the case is not `Closed`.
-- 10 failed sign-ins (any accounts) within 5 minutes → one `[SECURITY]` alert, then at most one per 5 minutes. A newly flagged estimate → one `[REVIEW]` alert. Both go to Telegram when `TELEGRAM_*` is set (being added; until then they are written to the backend log).
+- 10 failed sign-ins (any accounts) within 5 minutes → one `[SECURITY]` alert, then at most one per 5 minutes. A newly flagged estimate → one `[REVIEW]` alert. Both are written to the backend log and sent to Telegram when `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` are set.
 
 Seed users (development only, password `FixTrack123!`, stored hashed):
 `frontdesk@fixtrack.local` (FrontDesk), `tech1@fixtrack.local`, `tech2@fixtrack.local` (Technician), `manager@fixtrack.local` (Manager).
