@@ -59,7 +59,13 @@ Edit only the warning monitor's URL to `http://fixtrack-delay:8080/health`, save
 
 ### Local drill results, 2 December 2026
 
-Kuma recorded Down for all five drills. Stopping PostgreSQL produced an HTTP 503 from the database health endpoint while the backend health check remained Up. The three-second fixture produced a 2,000 ms timeout on the warning monitor. The AI monitor recorded two pending failures, then Down, and returned to Up with HTTP 200 after restart. Telegram delivery is pending a bot token and destination chat.
+Kuma recorded Down for all five drills. Stopping PostgreSQL produced an HTTP 503 from the database health endpoint while the backend health check remained Up. The three-second fixture produced a 2,000 ms timeout on the warning monitor. The AI monitor recorded two pending failures, then Down, and returned to Up with HTTP 200 after restart. Telegram delivery was tested separately on 6 December (next section).
+
+### Kuma Telegram test, 6 December 2026
+
+The **FixTrack alerts** notification sends to the team's Telegram group and is enabled on all five monitors. Kuma's **Test** message reached the group. At 17:05:32 Baku time the AI service was stopped. Kuma recorded two pending retries, marked the AI monitor Down at 17:08:14 and sent the Down message. After `docker compose start ai-service` at 17:08:46, the monitor returned to Up with HTTP 200 at 17:09:22 and Kuma sent the recovery message. Detection took about 2 minutes 40 seconds, which matches the 60-second interval with two retries.
+
+![Telegram group showing Kuma's test message and the AI service Down and Up alerts.](../monitoring/screenshots/kuma-telegram-alerts.png)
 
 ## Backend alerts for integration day
 
