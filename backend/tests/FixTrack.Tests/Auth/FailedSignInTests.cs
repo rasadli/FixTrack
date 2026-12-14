@@ -31,7 +31,8 @@ public sealed class FailedSignInMonitorTests
 
         var alert = Assert.Single(_notifier.Alerts);
         Assert.Equal(AlertKind.Security, alert.Kind);
-        Assert.Equal("[SECURITY] Repeated failed sign-ins were detected. 10 failed sign-ins in the last 5 minutes.", alert.Text);
+        Assert.Equal("[SECURITY] Repeated failed sign-ins were detected. Failed sign-ins: 10 in the last 5 minutes " +
+                     "(threshold: 10 in 5 minutes).", alert.Text);
     }
 
     [Fact]

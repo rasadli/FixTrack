@@ -293,12 +293,12 @@ public sealed class AssessmentTests(PostgresFixture postgres)
         var alert = Assert.Single(_alerts.Alerts);
         Assert.Equal(AlertKind.Review, alert.Kind);
         Assert.Equal("[REVIEW] Case FT-84A2 has an estimate outside the AI range and requires manager review. " +
+                     "Estimate: 60.00 AZN, 9 days; AI range: 80.00–170.00 AZN, 2–6 days. " +
                      "Reasons: COST_BELOW_RANGE, DAYS_ABOVE_RANGE.", alert.Text);
-        Assert.Equal(AssessmentService.ReviewAlertText("FT-84A2", ["COST_BELOW_RANGE", "DAYS_ABOVE_RANGE"]), alert.Text);
     }
 
     [Fact]
-    public async Task AiServiceDown_SendsNoReviewAlert()
+    public async Task AiServiceDown_SendsAiFallbackAlert_AndNoReviewAlert()
     {
         await using var factory = Factory(fakeAi: false);
         using var technician = await factory.CreateSignedInClientAsync("tech1@fixtrack.local");
@@ -307,7 +307,10 @@ public sealed class AssessmentTests(PostgresFixture postgres)
         using var response = await technician.PutAsJsonAsync($"/api/v1/cases/{id}/assessment", Body(cost: 5000));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Empty(_alerts.Alerts);
+        var alert = Assert.Single(_alerts.Alerts);
+        Assert.Equal(AlertKind.Ai, alert.Kind);
+        Assert.Equal("[AI] Case FT-84A2 was assessed without an AI range because the AI service gave no valid answer. " +
+                     "AI fallbacks: 1 (threshold: every fallback is reported).", alert.Text);
     }
 
     private static System.Text.Json.Nodes.JsonObject JsonNodeObject(string json) =>

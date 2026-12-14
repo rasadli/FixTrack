@@ -32,7 +32,11 @@ export function useCaseMutation({ toastRequestErrors = false } = {}) {
     } catch (error) {
       if (!controller.signal.aborted) {
         const problem = error instanceof ApiError
-          ? { message: error.message, details: error.details, status: error.status }
+          ? {
+              message: error.details.length > 0 ? 'Check the highlighted fields.' : error.message,
+              details: error.details,
+              status: error.status,
+            }
           : { message: 'The case action could not be completed.', details: [] }
         if (toastRequestErrors && problem.details.length === 0) {
           notify(problem.message, 'error')

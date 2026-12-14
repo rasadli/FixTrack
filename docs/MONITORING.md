@@ -22,6 +22,41 @@ The database endpoint exercises the backend's connection to PostgreSQL. A backen
 
 ![Kuma dashboard showing five healthy monitors](../monitoring/screenshots/dashboard.png)
 
+## Metrics and thresholds
+
+Eight metrics across three categories. Every alert goes to the team's Telegram group.
+
+| Category | Metric | Threshold | Why this threshold | Sent by |
+| --- | --- | --- | --- | --- |
+| System | Web application availability | 3 failed checks in a row (60 s interval, 2 retries) | One failed check can be a short network blip; three in a row (about 3 minutes) is a real outage that staff would notice soon. | Kuma |
+| System | Backend availability (`/health`) | 3 failed checks in a row | Same reason: without the backend no one can sign in or work on cases. | Kuma |
+| System | Database connection (`/health/db`) | 3 failed checks in a row (HTTP 503) | Same reason, and it tells the team the problem is PostgreSQL, not the backend process. | Kuma |
+| System | Backend response time | over 2 s, 3 times in a row | The health endpoint normally answers in milliseconds; 2 s means users already wait noticeably on every page. | Kuma |
+| Business | Failed sign-ins | 10 within 5 minutes (any accounts), at most one alert per 5 minutes | Staff who mistype a password fail only a few times; 10 in 5 minutes looks like password guessing, and the quiet window prevents flooding the chat. | Backend `[SECURITY]` |
+| Business | Estimate outside the AI range | every flagged estimate | The AI range covers about 8 of 10 normal repairs, so an estimate outside it is unusual and must be approved before the customer sees the cost. | Backend `[REVIEW]` |
+| AI | AI service availability (`/health`) | 3 failed checks in a row | Same reason as the other availability checks; while it is down, no estimate is checked. | Kuma |
+| AI | AI fallback (no valid answer within 5 s, an error or an invalid range) | every fallback | Each fallback means a technician's estimate was saved without an AI check; 5 s is the longest a technician should wait while saving. | Backend `[AI]` |
+
+Each message carries the metric, value and threshold:
+
+- **Kuma** sends the monitor's friendly name (metric and threshold, e.g. "response time exceeded two seconds"), the state (🔴 Down or ✅ Up) and the result of the failed check (the value, e.g. `timeout of 2000ms exceeded` or `Request failed with status code 503`).
+- **`[SECURITY]`**: `Failed sign-ins: 10 in the last 5 minutes (threshold: 10 in 5 minutes).`
+- **`[REVIEW]`**: the tracking code, the estimate, the AI range and the reasons, e.g. `Estimate: 300.00 AZN, 3 days; AI range: 108.23–187.89 AZN, 2.2–4.2 days. Reasons: COST_ABOVE_RANGE.`
+- **`[AI]`**: the tracking code and `AI fallbacks: 1 (threshold: every fallback is reported).`
+
+## Response steps
+
+| Alert | What to do |
+| --- | --- |
+| Web application unavailable | 1. Run `docker compose ps` and check the `frontend` container. 2. Read `docker compose logs --tail 50 frontend`. 3. Run `docker compose up -d frontend`. 4. Open http://localhost:3000 and wait for ✅ Up. |
+| Backend unavailable | 1. Check `backend` in `docker compose ps`. 2. Read `docker compose logs --tail 100 backend` (a missing `.env` value or a database error stops startup). 3. Run `docker compose up -d backend`. 4. Wait for the backend, database and response-time monitors to return to Up. |
+| Database connection failed | 1. Check `postgres` in `docker compose ps`. 2. Read `docker compose logs --tail 50 postgres`. 3. Run `docker compose start postgres` and wait until it is healthy. 4. Confirm http://localhost:8080/health/db returns 200. Data is kept in the `postgres-data` volume; never run `docker compose down -v`. |
+| Backend response time over 2 s | 1. Check whether the backend or database monitor is also failing. 2. Run `docker stats --no-stream` for CPU and memory. 3. Look for slow or failing requests in `docker compose logs --tail 100 backend`. 4. Restart the backend if it does not recover. |
+| AI service unavailable | 1. Tell technicians that estimates are saved without an AI check for now. 2. Read `docker compose logs --tail 50 ai-service` (for example, a missing model file). 3. Run `docker compose up -d ai-service`. 4. Wait for ✅ Up, then ask the manager to look at estimates saved during the outage. |
+| `[AI]` fallback | 1. Check the AI monitor in Kuma; if it is Down, follow the step above. 2. If the AI is Up, look for `AI service` warnings in `docker compose logs backend` (slow or invalid answers). 3. Ask the technician to save the assessment again once the AI works, so it gets a range. |
+| `[SECURITY]` failed sign-ins | 1. Read the backend warnings for the source addresses: `docker compose logs --since 10m backend`. 2. Ask staff whether someone forgot a password. 3. If not, treat it as an attack: change the affected passwords and block the address at the network level. |
+| `[REVIEW]` estimate outside range | 1. The manager signs in and opens the case from **Needs review** on the dashboard. 2. They compare the estimate, the AI range and the technician's explanation. 3. They approve or reject it with a note. A rejected estimate goes back to the technician. |
+
 ## Connect Telegram
 
 1. In Telegram, open the official **@BotFather**, send `/newbot` and follow the prompts. Store its token in the root `.env` as `TELEGRAM_BOT_TOKEN`. Open the new bot and press **Start** for a private chat. For a group, add the bot and send it a command addressed to its username. [Telegram bot tutorial](https://core.telegram.org/bots/tutorial)
@@ -75,6 +110,7 @@ The backend logs both alerts and queues them for Telegram. Set `TELEGRAM_BOT_TOK
 | --- | --- | --- |
 | [SECURITY] Repeated failed sign-ins were detected. | Using a seeded demo account on the local login page, submit ten incorrect passwords within five minutes. | Compare the timestamp of the backend warning with the Telegram message. The default monitor suppresses duplicate alerts for the next five-minute window. |
 | [REVIEW] Case FT-xxxx has an estimate outside the AI range and requires manager review. | With the AI service healthy, sign in as a demo technician. Save an assessment on an editable demo case with an estimate outside the model range and an explanation of at least 20 characters. | Confirm the saved assessment is flagged, the manager sees it awaiting review, and Telegram shows the actual tracking code. |
+| [AI] Case FT-xxxx was assessed without an AI range because the AI service gave no valid answer. | Run `docker compose stop ai-service`, then save an assessment as a demo technician. Run `docker compose start ai-service` afterwards. | Confirm the response says the AI estimate is unavailable and Telegram shows the tracking code. |
 
 Use `docker compose logs --since 10m backend` to match each alert with its dispatch result. For each test, capture the corresponding message and timestamp in the destination chat. If delivery fails, report the alert type, time and dispatcher warning to Rashad.
 

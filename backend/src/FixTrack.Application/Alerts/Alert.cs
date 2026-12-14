@@ -3,7 +3,8 @@ namespace FixTrack.Application.Alerts;
 public enum AlertKind
 {
     Security,
-    Review
+    Review,
+    Ai
 }
 
 public sealed record Alert(AlertKind Kind, string Text, DateTimeOffset At);

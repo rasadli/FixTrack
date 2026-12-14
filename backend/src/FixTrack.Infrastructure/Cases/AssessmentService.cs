@@ -1,3 +1,4 @@
+using System.Globalization;
 using FixTrack.Application.Ai;
 using FixTrack.Application.Alerts;
 using FixTrack.Application.Cases;
@@ -110,7 +111,12 @@ public sealed class AssessmentService(
 
         if (assessment.Flagged)
         {
-            alerts.Notify(new Alert(AlertKind.Review, ReviewAlertText(repairCase.TrackingCode, reasons), now));
+            alerts.Notify(new Alert(AlertKind.Review,
+                ReviewAlertText(repairCase.TrackingCode, cost, days, repairCase.AiPrediction!, reasons), now));
+        }
+        else if (estimate is null)
+        {
+            alerts.Notify(new Alert(AlertKind.Ai, AiFallbackAlertText(repairCase.TrackingCode), now));
         }
 
         var message = estimate is null ? SavedWithoutAiMessage
@@ -171,9 +177,17 @@ public sealed class AssessmentService(
         return CaseResult<CaseChange>.Ok(new CaseChange((await cases.GetAsync(caseId, cancellationToken))!, message));
     }
 
-    public static string ReviewAlertText(string trackingCode, IReadOnlyList<string> reasons) =>
-        $"[REVIEW] Case {trackingCode} has an estimate outside the AI range and requires manager review. " +
-        $"Reasons: {string.Join(", ", reasons)}.";
+    public static string ReviewAlertText(
+        string trackingCode, decimal cost, decimal days, AiPrediction range, IReadOnlyList<string> reasons) =>
+        string.Create(CultureInfo.InvariantCulture,
+            $"[REVIEW] Case {trackingCode} has an estimate outside the AI range and requires manager review. " +
+            $"Estimate: {cost:0.00} {range.Currency}, {days:0.#} days; " +
+            $"AI range: {range.CostLow:0.00}–{range.CostHigh:0.00} {range.Currency}, {range.DaysLow:0.#}–{range.DaysHigh:0.#} days. " +
+            $"Reasons: {string.Join(", ", reasons)}.");
+
+    public static string AiFallbackAlertText(string trackingCode) =>
+        $"[AI] Case {trackingCode} was assessed without an AI range because the AI service gave no valid answer. " +
+        "AI fallbacks: 1 (threshold: every fallback is reported).";
 
     private Task<int> OpenCasesAsync(Guid technicianId, CancellationToken cancellationToken) =>
         db.Cases.CountAsync(c => c.AssignedTechnicianId == technicianId &&

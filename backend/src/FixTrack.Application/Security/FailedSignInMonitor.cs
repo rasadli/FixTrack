@@ -48,7 +48,8 @@ public sealed class FailedSignInMonitor(
             {
                 _quietUntil = now + Window;
                 alert = new Alert(AlertKind.Security,
-                    $"{AlertText} {count} failed sign-ins in the last {Window.TotalMinutes:0} minutes.", now);
+                    $"{AlertText} Failed sign-ins: {count} in the last {Window.TotalMinutes:0} minutes " +
+                    $"(threshold: {Threshold} in {Window.TotalMinutes:0} minutes).", now);
             }
         }
 
