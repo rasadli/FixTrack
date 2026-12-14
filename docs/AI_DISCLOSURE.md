@@ -14,10 +14,12 @@ This page lists the AI tools the team used, where they were used, and how the ou
 
 | AI tool | Where it was used | How the output was checked |
 |---|---|---|
-| _to fill in_ | _to fill in_ | _to fill in_ |
+| Claude Code | Backend and database code from my specifications: layers, EF Core schema and migrations, JWT sign-in, case and assessment services, AI client, Telegram alerts | Reviewed every change before merging; 164 xUnit tests against a real PostgreSQL; ran the whole Docker stack and tried every role by hand |
+| Claude Code | Tests and end-to-end checks: xUnit tests, a 55-step API check script, UI run-throughs | Read the results myself; confirmed the `[SECURITY]`, `[REVIEW]` and Kuma alerts arrived in our Telegram group |
+| Claude Code | Documentation and planning: README, API contract, use cases, monitoring thresholds, PR descriptions, demo guide | Compared each document with the code and the running system |
 
-**Own work:** _to fill in_
-**Example of a corrected AI mistake:** _to fill in_
+**Own work:** I designed the layered architecture, the API and AI service contracts with the team, and the business rules: roles, statuses, the AI flag rule, the explanation requirement and the data hidden on the public page. I reviewed and merged every pull request.
+**Example of a corrected AI mistake:** The AI described the database as having CHECK constraints; checking the migration showed it has primary keys, foreign keys, unique, NOT NULL and length constraints but no CHECK constraints, so the claim was corrected before it reached the README.
 
 ### Khavar Jabbarli — frontend
 
