@@ -298,6 +298,8 @@ it('requires the AI explanation after a 400 and preserves the assessment for res
   await user.click(screen.getByRole('button', { name: 'Save assessment' }))
 
   const range = await screen.findByText(rangeMessage)
+  expect(screen.getByText('Check the highlighted fields.')).toBeTruthy()
+  expect(screen.queryByText('Invalid request.')).toBeNull()
   const explanation = screen.getByRole('textbox', { name: 'Explanation' }) as HTMLTextAreaElement
   expect(explanation.required).toBe(true)
   expect(explanation.getAttribute('aria-describedby')).toBe(range.id)
