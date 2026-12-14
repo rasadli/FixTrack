@@ -4,7 +4,6 @@ using Microsoft.Extensions.Logging;
 
 namespace FixTrack.Infrastructure.Alerts;
 
-// Every alert is written to the log and queued for AlertDispatcher, which sends it to Telegram.
 public sealed class AlertQueue(ILogger<AlertQueue> logger) : IAlertNotifier
 {
     // Bounded so a flood of alerts cannot use unlimited memory; the oldest waiting alert is dropped first.

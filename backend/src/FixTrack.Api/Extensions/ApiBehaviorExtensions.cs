@@ -22,7 +22,6 @@ public static class ApiBehaviorExtensions
         ["role"] = Enum.GetNames<UserRole>()
     };
 
-    // Keep JSON names camelCase and omit null response properties.
     public static IServiceCollection AddFixTrackApiBehavior(this IServiceCollection services)
     {
         services.PostConfigure<ApiBehaviorOptions>(options =>
@@ -56,7 +55,6 @@ public static class ApiBehaviorExtensions
         return services;
     }
 
-    // Turns System.Text.Json binding errors into client-friendly messages without exposing internal type names.
     private static string InvalidFieldMessage(string field, ModelErrorCollection errors)
     {
         var detail = string.Join(" ", errors.Select(error => error.Exception?.Message ?? error.ErrorMessage));

@@ -20,7 +20,6 @@ public static class AuthExtensions
     {
         services.TryAddSingleton(TimeProvider.System);
 
-        // Settings are built when first needed, so test and Docker configuration is already loaded.
         services.AddSingleton(provider => JwtSettings.Create(
             provider.GetRequiredService<IConfiguration>(),
             provider.GetRequiredService<IHostEnvironment>(),
@@ -38,7 +37,6 @@ public static class AuthExtensions
                 options.TokenValidationParameters = settings.ValidationParameters();
                 options.Events = new JwtBearerEvents
                 {
-                    // Write the usual error envelope instead of an empty 401/403.
                     OnChallenge = async context =>
                     {
                         context.HandleResponse();
@@ -69,7 +67,6 @@ public static class AuthExtensions
 
     public static WebApplication UseFixTrackAuth(this WebApplication app)
     {
-        // Fail at startup, not at the first sign-in, when the signing key is missing or too short.
         app.Services.GetRequiredService<JwtSettings>();
 
         app.UseCors();

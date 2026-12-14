@@ -6,7 +6,6 @@ using Microsoft.Extensions.Logging;
 
 namespace FixTrack.Infrastructure.Ai;
 
-// HttpClient for the Python AI service. Base address and timeout are set where it is registered (AiService settings).
 public sealed class AiPredictionClient(HttpClient http, ILogger<AiPredictionClient> logger) : IAiPredictionClient
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
@@ -50,7 +49,6 @@ public sealed class AiPredictionClient(HttpClient http, ILogger<AiPredictionClie
         }
     }
 
-    // The contract promises 0 ≤ low ≤ high; the database stores cost as numeric(10,2) and days as numeric(6,1).
     private static bool IsUsable(AiEstimate estimate) =>
         estimate.CostLow >= 0 && estimate.CostLow <= estimate.CostHigh && estimate.CostHigh < 100_000_000m &&
         estimate.DaysLow >= 0 && estimate.DaysLow <= estimate.DaysHigh && estimate.DaysHigh < 100_000m &&

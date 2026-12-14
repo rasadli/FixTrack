@@ -7,7 +7,6 @@ public static class RateLimitingExtensions
 {
     public const string PublicTrackingPolicy = "public-tracking";
 
-    // Tracking codes are short, so limit anonymous lookups per client address to make guessing codes impractical.
     public static IServiceCollection AddFixTrackRateLimiting(this IServiceCollection services)
     {
         services.AddRateLimiter(options =>

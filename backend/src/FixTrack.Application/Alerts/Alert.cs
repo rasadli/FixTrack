@@ -6,7 +6,6 @@ public enum AlertKind
     Review
 }
 
-// One message for the team's Telegram chat. Text starts with the tag from the proposal, e.g. "[SECURITY] …".
 public sealed record Alert(AlertKind Kind, string Text, DateTimeOffset At);
 
 public interface IAlertNotifier

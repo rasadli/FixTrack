@@ -19,7 +19,6 @@ public sealed class CasesController(ICaseService cases, IAssessmentService asses
     private const int DefaultPerPage = 10;
     private const int MaxPerPage = 50;
 
-    // GET /cases?status=&q=&trackingCode=&assignedToMe=&page=&perPage= (FR-05). Newest first.
     [HttpGet]
     [ProducesResponseType<PagedApiResponse<CaseSummaryResponse>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]
@@ -61,7 +60,6 @@ public sealed class CasesController(ICaseService cases, IAssessmentService asses
         return found is null ? CaseNotFound() : Ok(ApiResponses.Ok("Case retrieved.", found));
     }
 
-    // FR-02: the case starts as Received with a new tracking code.
     [HttpPost]
     [Authorize(Roles = RoleNames.FrontDeskOrManager)]
     [Consumes("application/json")]
@@ -97,7 +95,6 @@ public sealed class CasesController(ICaseService cases, IAssessmentService asses
             ? Ok(ApiResponses.Ok<object>("Case deleted.", null))
             : CaseNotFound();
 
-    // FR-03: every change is kept in statusHistory with the user and time.
     [HttpPost("{id:guid}/status")]
     [Consumes("application/json")]
     [ProducesResponseType<ApiResponse<CaseResponse>>(StatusCodes.Status200OK)]
@@ -107,7 +104,6 @@ public sealed class CasesController(ICaseService cases, IAssessmentService asses
     public async Task<IActionResult> ChangeStatus(Guid id, ChangeStatusRequest request, CancellationToken cancellationToken) =>
         ToActionResult(await cases.ChangeStatusAsync(id, request, CurrentUserId, cancellationToken), "Status updated.");
 
-    // FR-07: records the outcome and closing time.
     [HttpPost("{id:guid}/close")]
     [Authorize(Roles = RoleNames.FrontDeskOrManager)]
     [Consumes("application/json")]
@@ -119,7 +115,6 @@ public sealed class CasesController(ICaseService cases, IAssessmentService asses
     public async Task<IActionResult> Close(Guid id, CloseCaseRequest request, CancellationToken cancellationToken) =>
         ToActionResult(await cases.CloseAsync(id, request, CurrentUserId, cancellationToken), "Case closed.");
 
-    // FR-04, FR-09–12: asks the AI service for a range; an estimate outside it needs an explanation and is flagged.
     [HttpPut("{id:guid}/assessment")]
     [Authorize(Roles = RoleNames.TechnicianOrManager)]
     [Consumes("application/json")]
@@ -131,7 +126,6 @@ public sealed class CasesController(ICaseService cases, IAssessmentService asses
     public async Task<IActionResult> SaveAssessment(Guid id, AssessmentRequest request, CancellationToken cancellationToken) =>
         ToActionResult(await assessments.SaveAssessmentAsync(id, request, CurrentUserId, cancellationToken));
 
-    // FR-13: a manager approves or rejects a flagged estimate.
     [HttpPost("{id:guid}/review")]
     [Authorize(Roles = RoleNames.Manager)]
     [Consumes("application/json")]
@@ -143,7 +137,6 @@ public sealed class CasesController(ICaseService cases, IAssessmentService asses
     public async Task<IActionResult> Review(Guid id, ReviewRequest request, CancellationToken cancellationToken) =>
         ToActionResult(await assessments.ReviewAsync(id, request, CurrentUserId, cancellationToken));
 
-    // Every action here requires a token, so the id claim is always present.
     private Guid CurrentUserId => User.GetUserId() ?? throw new InvalidOperationException("Signed-in user has no id claim.");
 
     private IActionResult ToActionResult(CaseResult<CaseResponse> result, string message) => result.Kind switch

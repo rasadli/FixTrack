@@ -6,7 +6,6 @@ using FixTrack.Tests.Infrastructure;
 
 namespace FixTrack.Tests.Cases;
 
-// Every test gets its own seeded database, because these tests change data.
 [Collection(PostgresCollection.Name)]
 public sealed class CaseCommandTests(PostgresFixture postgres)
 {

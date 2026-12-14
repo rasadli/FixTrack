@@ -4,7 +4,6 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace FixTrack.Tests.Infrastructure;
 
-// Stands in for the Python AI service. Estimate = null behaves like the service being down.
 public sealed class FakeAiPredictionClient : IAiPredictionClient
 {
     private readonly List<AiPredictionRequest> _requests = [];

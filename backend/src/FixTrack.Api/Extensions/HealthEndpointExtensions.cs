@@ -4,7 +4,6 @@ namespace FixTrack.Api.Extensions;
 
 public static class HealthEndpointExtensions
 {
-    // Plain JSON for Docker healthchecks and Uptime Kuma: /health = process is up, /health/db = PostgreSQL answers.
     public static WebApplication MapHealth(this WebApplication app)
     {
         var health = app.MapGroup("/health").AllowAnonymous().WithTags("Health");

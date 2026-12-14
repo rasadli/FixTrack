@@ -3,7 +3,6 @@ using Microsoft.IdentityModel.JsonWebTokens;
 
 namespace FixTrack.Api.Auth;
 
-// Claim names inside the token. Inbound claim mapping is off, so these are what controllers see.
 public static class FixTrackClaims
 {
     public const string UserId = JwtRegisteredClaimNames.Sub;

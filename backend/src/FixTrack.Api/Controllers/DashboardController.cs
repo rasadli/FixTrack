@@ -6,7 +6,6 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace FixTrack.Api.Controllers;
 
-// FR-08: the manager's overview of open, overdue and flagged work.
 [ApiController]
 [Route("api/v1/dashboard")]
 [Produces("application/json")]

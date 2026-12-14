@@ -10,7 +10,6 @@ public enum CaseResultKind
     Conflict
 }
 
-// Outcome of a case command; the controller turns it into 200/404/400/409.
 public sealed record CaseResult<T>(CaseResultKind Kind, T? Value, IReadOnlyList<FieldError> Errors, string? Message)
 {
     public static CaseResult<T> Ok(T value) => new(CaseResultKind.Ok, value, [], null);

@@ -75,7 +75,6 @@ public sealed class AssessmentService(
             reasons = prediction.FlagReasonsFor(cost, days);
             if (AssessmentValidator.ExplanationError(explanation, prediction, reasons) is { } explanationError)
             {
-                // Nothing is saved; the technician resubmits with an explanation.
                 return CaseResult<CaseChange>.Invalid([explanationError]);
             }
         }
@@ -99,7 +98,6 @@ public sealed class AssessmentService(
         assessment.AssessedById = currentUserId;
         assessment.AssessedAt = now;
 
-        // A new estimate needs a new decision.
         if (repairCase.Review is not null)
         {
             db.Remove(repairCase.Review);
@@ -173,7 +171,6 @@ public sealed class AssessmentService(
         return CaseResult<CaseChange>.Ok(new CaseChange((await cases.GetAsync(caseId, cancellationToken))!, message));
     }
 
-    // Message from the proposal, plus the reasons so the manager sees why without opening the case.
     public static string ReviewAlertText(string trackingCode, IReadOnlyList<string> reasons) =>
         $"[REVIEW] Case {trackingCode} has an estimate outside the AI range and requires manager review. " +
         $"Reasons: {string.Join(", ", reasons)}.";

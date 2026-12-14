@@ -5,7 +5,6 @@ using FixTrack.Domain.Cases;
 
 namespace FixTrack.Application.Cases;
 
-// Field rules for case requests. Lengths match the database columns.
 public static partial class CaseValidator
 {
     public const int CustomerNameMinLength = 2;
@@ -76,7 +75,6 @@ public static partial class CaseValidator
         return errors;
     }
 
-    // Removes surrounding spaces and turns blank strings into null.
     public static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     // Keeps only + and digits, so "+994 (50) 123-45-67" is stored and searched as "+994501234567".
