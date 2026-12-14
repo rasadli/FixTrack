@@ -4,7 +4,6 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace FixTrack.Api.Auth;
 
-// Read from the "Jwt" section. The signing key comes from Jwt:SigningKey or JWT_SIGNING_KEY (the name used in .env).
 public sealed class JwtSettings
 {
     public const string SectionName = "Jwt";
@@ -39,7 +38,6 @@ public sealed class JwtSettings
                     "JWT signing key is not configured. Set JWT_SIGNING_KEY (or Jwt__SigningKey) to a random value of at least 32 characters.");
             }
 
-            // Development convenience: no secret in the repository; tokens stop working when the API restarts.
             key = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
             logger.LogWarning("JWT signing key is not configured; using a random development key. Sign in again after restarting the API.");
         }

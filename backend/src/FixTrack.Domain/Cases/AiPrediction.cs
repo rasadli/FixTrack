@@ -20,7 +20,6 @@ public sealed class AiPrediction
 
     public DateTimeOffset PredictedAt { get; set; }
 
-    // An estimate is flagged when its cost or its duration falls outside the predicted range.
     public List<string> FlagReasonsFor(decimal estimatedCost, decimal estimatedDays)
     {
         var reasons = new List<string>();

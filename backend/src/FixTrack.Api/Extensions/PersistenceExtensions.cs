@@ -21,7 +21,6 @@ public static class PersistenceExtensions
         services.AddScoped<IAssessmentService, AssessmentService>();
         services.AddScoped<IDashboardService, DashboardService>();
 
-        // The connection string is read when the context is created, so tests and Docker can override it.
         services.AddDbContext<FixTrackDbContext>((provider, options) =>
         {
             var connectionString = provider.GetRequiredService<IConfiguration>()
@@ -38,7 +37,6 @@ public static class PersistenceExtensions
         return services;
     }
 
-    // Database:MigrateOnStartup applies pending migrations; Database:SeedDemoData adds demo users and cases to an empty database.
     public static async Task InitializeDatabaseAsync(this WebApplication app)
     {
         var settings = app.Configuration.GetSection("Database");

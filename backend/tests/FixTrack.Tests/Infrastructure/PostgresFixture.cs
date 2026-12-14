@@ -3,7 +3,6 @@ using Testcontainers.PostgreSql;
 
 namespace FixTrack.Tests.Infrastructure;
 
-// One PostgreSQL container for the whole test run (needs Docker); every test gets its own empty database in it.
 public sealed class PostgresFixture : IAsyncLifetime
 {
     private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:17-alpine").Build();

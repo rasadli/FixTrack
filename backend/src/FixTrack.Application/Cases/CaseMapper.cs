@@ -4,7 +4,6 @@ using FixTrack.Domain.Users;
 
 namespace FixTrack.Application.Cases;
 
-// Builds responses from a case loaded with its people, assessment, prediction, review and history.
 public static class CaseMapper
 {
     public static CaseResponse ToResponse(RepairCase c, DateOnly today) => new(

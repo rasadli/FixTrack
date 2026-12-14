@@ -15,7 +15,6 @@ namespace FixTrack.Api.Controllers;
 [Authorize(Roles = RoleNames.FrontDeskOrManager)]
 public sealed class UsersController(FixTrackDbContext db) : ControllerBase
 {
-    // GET /api/v1/users?role=Technician fills the "assign technician" dropdown.
     [HttpGet]
     [ProducesResponseType<ApiResponse<IReadOnlyList<UserResponse>>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status400BadRequest)]

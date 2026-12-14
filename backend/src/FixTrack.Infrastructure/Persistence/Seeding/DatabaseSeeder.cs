@@ -5,8 +5,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace FixTrack.Infrastructure.Persistence.Seeding;
 
-// Development and demo data: four staff accounts and seven cases that cover every dashboard state
-// (new, in progress, overdue, flagged and waiting for review, flagged and approved, closed).
 public sealed class DatabaseSeeder(FixTrackDbContext db, IPasswordHasher<User> passwordHasher, TimeProvider timeProvider)
 {
     public const string DevelopmentPassword = "FixTrack123!";

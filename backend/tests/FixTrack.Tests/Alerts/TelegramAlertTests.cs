@@ -180,7 +180,6 @@ public sealed class TelegramAlertEndpointTests(PostgresFixture postgres)
 
 public sealed record RecordedRequest(HttpMethod Method, string Uri, string Body);
 
-// Stands in for api.telegram.org: records each request and answers with the status the test chooses.
 public sealed class FakeTelegram(Func<int, HttpStatusCode> answer) : HttpMessageHandler
 {
     private readonly System.Threading.Channels.Channel<RecordedRequest> _requests =

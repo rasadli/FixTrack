@@ -2,7 +2,6 @@ using System.Net.Http.Json;
 
 namespace FixTrack.Infrastructure.Alerts;
 
-// TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID come from .env; alerts are only logged when either is missing.
 public sealed class TelegramOptions
 {
     public string? BotToken { get; set; }
@@ -18,8 +17,6 @@ public sealed class TelegramOptions
     public bool IsConfigured => !string.IsNullOrWhiteSpace(BotToken) && !string.IsNullOrWhiteSpace(ChatId);
 }
 
-// Telegram Bot API sendMessage. The token is part of the URL, so HTTP logging is switched off for this client
-// where it is registered, and failures are reported without the request address.
 public sealed class TelegramClient(HttpClient http, TelegramOptions options)
 {
     public async Task<TelegramResult> SendAsync(string text, CancellationToken cancellationToken)

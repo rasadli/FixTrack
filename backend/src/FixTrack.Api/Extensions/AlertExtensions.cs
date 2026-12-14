@@ -6,7 +6,6 @@ namespace FixTrack.Api.Extensions;
 
 public static class AlertExtensions
 {
-    // [SECURITY] and [REVIEW] alerts: always logged, and sent to Telegram when TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID are set.
     public static IServiceCollection AddFixTrackAlerts(this IServiceCollection services)
     {
         services.AddSingleton(provider =>

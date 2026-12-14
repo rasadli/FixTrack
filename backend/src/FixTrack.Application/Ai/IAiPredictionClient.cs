@@ -2,7 +2,6 @@ using FixTrack.Domain.Cases;
 
 namespace FixTrack.Application.Ai;
 
-// Body of POST /predict on the AI service (docs/AI_SERVICE_CONTRACT.md).
 public sealed record AiPredictionRequest(
     CaseType CaseType,
     DeviceCategory DeviceCategory,

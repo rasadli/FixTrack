@@ -19,7 +19,6 @@ public static class OpenApiExtensions
             document.Info.Title = "FixTrack API";
             document.Info.Description = "Repair, warranty, and return case management (CSCI 3509 final project).";
 
-            // Adds the Authorize button to Swagger UI.
             document.Components ??= new OpenApiComponents();
             document.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
             document.Components.SecuritySchemes[BearerSchemeId] = new OpenApiSecurityScheme
@@ -42,7 +41,6 @@ public static class OpenApiExtensions
         return services;
     }
 
-    // Swagger UI at /swagger, reading the built-in OpenAPI document. Development only.
     public static WebApplication MapFixTrackOpenApi(this WebApplication app)
     {
         if (!app.Environment.IsDevelopment())

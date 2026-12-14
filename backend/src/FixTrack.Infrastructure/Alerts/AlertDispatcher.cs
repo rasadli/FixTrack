@@ -4,7 +4,6 @@ using Microsoft.Extensions.Logging;
 
 namespace FixTrack.Infrastructure.Alerts;
 
-// Sends queued alerts to Telegram one by one, retrying a few times. Without Telegram settings it only drains the queue.
 public sealed class AlertDispatcher(
     AlertQueue queue,
     IServiceProvider services,

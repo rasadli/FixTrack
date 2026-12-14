@@ -23,21 +23,18 @@ public sealed class DashboardService(FixTrackDbContext db, TimeProvider timeProv
         var overdueCount = await cases.CountAsync(CaseQueries.Overdue(today), cancellationToken);
         var needsReviewCount = await cases.CountAsync(CaseQueries.NeedsReview, cancellationToken);
 
-        // Most overdue first.
         var overdue = await cases.Where(CaseQueries.Overdue(today))
             .OrderBy(c => c.EstimatedCompletionDate).ThenBy(c => c.CreatedAt)
             .Take(ListLimit)
             .Select(CaseQueries.Summary(today))
             .ToListAsync(cancellationToken);
 
-        // Waiting longest first.
         var needsReview = await cases.Where(CaseQueries.NeedsReview)
             .OrderBy(c => c.Assessment!.AssessedAt)
             .Take(ListLimit)
             .Select(CaseQueries.Summary(today))
             .ToListAsync(cancellationToken);
 
-        // Most recently created or changed.
         var recent = await cases
             .OrderByDescending(c => c.UpdatedAt ?? c.CreatedAt).ThenByDescending(c => c.CreatedAt)
             .Take(RecentLimit)

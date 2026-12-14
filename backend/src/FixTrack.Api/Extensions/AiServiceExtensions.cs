@@ -5,7 +5,6 @@ namespace FixTrack.Api.Extensions;
 
 public static class AiServiceExtensions
 {
-    // AiService:BaseUrl (AiService__BaseUrl, e.g. http://ai-service:8000 in Docker) and AiService:TimeoutSeconds.
     public static IServiceCollection AddFixTrackAiService(this IServiceCollection services)
     {
         services.AddHttpClient<IAiPredictionClient, AiPredictionClient>((provider, client) =>

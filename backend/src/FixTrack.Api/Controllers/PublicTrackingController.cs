@@ -8,7 +8,6 @@ using Microsoft.AspNetCore.RateLimiting;
 
 namespace FixTrack.Api.Controllers;
 
-// FR-06: customers check their case with the tracking code from the receipt. No customer data or staff names.
 [ApiController]
 [AllowAnonymous]
 [Route("api/v1/public/track")]

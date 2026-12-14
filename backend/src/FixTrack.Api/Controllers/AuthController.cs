@@ -71,7 +71,6 @@ public sealed class AuthController(
     [ProducesResponseType<ApiErrorResponse>(StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> Me(CancellationToken cancellationToken)
     {
-        // Read from the database, so a deleted account or changed role shows up immediately.
         var userId = User.GetUserId();
         var user = userId is null
             ? null

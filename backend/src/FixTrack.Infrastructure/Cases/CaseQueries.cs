@@ -4,8 +4,6 @@ using FixTrack.Domain.Cases;
 
 namespace FixTrack.Infrastructure.Cases;
 
-// The overdue and needs-review rules as SQL-translatable expressions, shared by the case list and the dashboard.
-// They match RepairCase.IsOverdue and RepairCase.NeedsReview in the domain.
 internal static class CaseQueries
 {
     public static Expression<Func<RepairCase, bool>> Overdue(DateOnly today) =>

@@ -3,7 +3,6 @@ using Microsoft.EntityFrameworkCore.Design;
 
 namespace FixTrack.Infrastructure.Persistence;
 
-// Used only by "dotnet ef" to create migrations; the running app reads its connection string from configuration.
 public sealed class DesignTimeDbContextFactory : IDesignTimeDbContextFactory<FixTrackDbContext>
 {
     private const string LocalConnectionString =

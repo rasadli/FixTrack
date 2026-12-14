@@ -3,7 +3,6 @@ using FixTrack.Domain.Cases;
 
 namespace FixTrack.Application.Cases.Contracts;
 
-// Shapes follow docs/API_V2.md. Optional case fields are always written (as null) so the frontend sees a stable shape.
 
 public sealed record PersonRef(Guid Id, string Name);
 
@@ -42,7 +41,6 @@ public sealed record StatusChangeResponse(
     PersonRef ChangedBy,
     DateTimeOffset ChangedAt);
 
-// GET /cases/{id} and the result of every change.
 public sealed record CaseResponse(
     Guid Id,
     string TrackingCode,
@@ -67,7 +65,6 @@ public sealed record CaseResponse(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] ReviewResponse? Review,
     IReadOnlyList<StatusChangeResponse> StatusHistory);
 
-// One row of GET /cases: enough for the case table, without history or assessment details.
 public sealed record CaseSummaryResponse(
     Guid Id,
     string TrackingCode,
@@ -85,7 +82,6 @@ public sealed record CaseSummaryResponse(
 
 public sealed record PublicStatusResponse(CaseStatus Status, DateTimeOffset At);
 
-// GET /public/track/{trackingCode}: no customer data and no staff names (FR-06).
 public sealed record PublicTrackingResponse(
     string TrackingCode,
     CaseType CaseType,

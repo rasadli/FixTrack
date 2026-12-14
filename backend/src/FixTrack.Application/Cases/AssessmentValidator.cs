@@ -80,7 +80,6 @@ public static class AssessmentValidator
         return errors;
     }
 
-    // FR-09–12: an estimate outside the AI range must be explained before it can be saved.
     public static FieldError? ExplanationError(string? explanation, AiPrediction prediction, IReadOnlyList<string> reasons)
     {
         if (reasons.Count == 0 || explanation?.Trim().Length >= ExplanationMinLength)

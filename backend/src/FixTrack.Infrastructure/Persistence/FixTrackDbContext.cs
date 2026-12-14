@@ -14,7 +14,6 @@ public sealed class FixTrackDbContext(DbContextOptions<FixTrackDbContext> option
 
     public DbSet<StatusChange> StatusChanges => Set<StatusChange>();
 
-    // Enums are stored as readable strings ("InRepair"), the same values the API sends.
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
         configurationBuilder.Properties<UserRole>().HaveConversion<string>().HaveMaxLength(32);

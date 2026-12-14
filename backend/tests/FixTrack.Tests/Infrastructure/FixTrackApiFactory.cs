@@ -6,7 +6,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace FixTrack.Tests.Infrastructure;
 
-// Without settings the app starts with no reachable database, which is enough for endpoints that never touch it.
 public sealed class FixTrackApiFactory : WebApplicationFactory<Program>
 {
     public const string UnreachableConnectionString =

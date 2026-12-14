@@ -3,7 +3,6 @@ using FixTrack.Tests.Infrastructure;
 
 namespace FixTrack.Tests.Cases;
 
-// Read-only tests share one seeded database.
 [Collection(PostgresCollection.Name)]
 public sealed class CaseQueryTests(PostgresFixture postgres) : IAsyncLifetime
 {

@@ -4,8 +4,6 @@ using Microsoft.Extensions.Options;
 
 namespace FixTrack.Application.Security;
 
-// Counts failed sign-ins across all accounts in a sliding window. Reaching the threshold sends one alert;
-// the next alert can only come after another full window, so an ongoing attack does not flood the channel.
 public sealed class FailedSignInMonitor(
     TimeProvider timeProvider,
     IAlertNotifier notifier,
