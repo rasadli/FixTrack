@@ -11,28 +11,87 @@ namespace FixTrack.Tests.Auth;
 
 public sealed class FailedSignInMonitorTests
 {
+    private const string Account = "manager@fixtrack.local";
+    private const string Ip = "10.0.0.1";
+
     private readonly ManualTimeProvider _time = new();
     private readonly RecordingNotifier _notifier = new();
 
     [Fact]
-    public void AlertsOnce_WhenTheThresholdIsReachedInsideTheWindow()
+    public void AlertsOnce_WhenOneAccountReachesTheThresholdInsideTheWindow()
     {
         var monitor = CreateMonitor();
 
         for (var i = 0; i < 9; i++)
         {
-            monitor.RecordFailure("10.0.0.1");
+            monitor.RecordFailure(Account, Ip);
             _time.Advance(TimeSpan.FromSeconds(20));
         }
         Assert.Empty(_notifier.Alerts);
 
-        monitor.RecordFailure("10.0.0.1");
-        monitor.RecordFailure("10.0.0.1");
+        monitor.RecordFailure(Account, Ip);
+        monitor.RecordFailure(Account, Ip);
 
         var alert = Assert.Single(_notifier.Alerts);
         Assert.Equal(AlertKind.Security, alert.Kind);
-        Assert.Equal("[SECURITY] Repeated failed sign-ins were detected. Failed sign-ins: 10 in the last 5 minutes " +
-                     "(threshold: 10 in 5 minutes).", alert.Text);
+        Assert.Equal("[SECURITY] Repeated failed sign-ins were detected. Failed sign-ins for account manager@fixtrack.local: " +
+                     "10 in the last 5 minutes (threshold: 10 in 5 minutes).", alert.Text);
+    }
+
+    [Fact]
+    public void AlertsForTheIp_WhenOneClientGuessesManyAccounts()
+    {
+        var monitor = CreateMonitor();
+
+        for (var i = 0; i < 10; i++)
+        {
+            monitor.RecordFailure($"user{i}@example.com", Ip);
+        }
+
+        var alert = Assert.Single(_notifier.Alerts);
+        Assert.Contains("Failed sign-ins for IP 10.0.0.1: 10 in the last 5 minutes", alert.Text);
+    }
+
+    [Fact]
+    public void AlertsForTheAccount_WhenFailuresComeFromManyIps()
+    {
+        var monitor = CreateMonitor();
+
+        for (var i = 0; i < 10; i++)
+        {
+            monitor.RecordFailure(Account, $"10.0.0.{i}");
+        }
+
+        var alert = Assert.Single(_notifier.Alerts);
+        Assert.Contains("for account manager@fixtrack.local: 10", alert.Text);
+    }
+
+    [Fact]
+    public void DoesNotAlert_WhenFailuresAreSpreadAcrossAccountsAndIps()
+    {
+        var monitor = CreateMonitor();
+
+        // 27 failures: 9 per account and at most 7 per IP, so no single source reaches 10.
+        for (var i = 0; i < 27; i++)
+        {
+            monitor.RecordFailure($"user{i % 3}@example.com", $"10.0.{i % 4}.1");
+        }
+
+        Assert.Empty(_notifier.Alerts);
+        Assert.Equal(27, monitor.FailuresInWindow);
+    }
+
+    [Fact]
+    public void AccountMatching_IgnoresCaseAndSpaces()
+    {
+        var monitor = CreateMonitor();
+
+        for (var i = 0; i < 10; i++)
+        {
+            monitor.RecordFailure(i % 2 == 0 ? " Manager@FixTrack.local " : Account, $"10.0.0.{i}");
+        }
+
+        Assert.Single(_notifier.Alerts);
     }
 
     [Fact]
@@ -42,7 +101,7 @@ public sealed class FailedSignInMonitorTests
 
         for (var i = 0; i < 30; i++)
         {
-            monitor.RecordFailure(null);
+            monitor.RecordFailure(Account, Ip);
             _time.Advance(TimeSpan.FromSeconds(34)); // at most 9 failures fit in 5 minutes
         }
 
@@ -55,15 +114,27 @@ public sealed class FailedSignInMonitorTests
     {
         var monitor = CreateMonitor();
 
-        for (var i = 0; i < 10; i++) monitor.RecordFailure(null);
+        for (var i = 0; i < 10; i++) monitor.RecordFailure(Account, Ip);
         _time.Advance(TimeSpan.FromMinutes(4));
-        for (var i = 0; i < 10; i++) monitor.RecordFailure(null);
+        for (var i = 0; i < 10; i++) monitor.RecordFailure(Account, Ip);
         Assert.Single(_notifier.Alerts);
 
         _time.Advance(TimeSpan.FromMinutes(1));
-        monitor.RecordFailure(null);
+        monitor.RecordFailure(Account, Ip);
 
         Assert.Equal(2, _notifier.Alerts.Count);
+    }
+
+    [Fact]
+    public void QuietWindowForOneAccount_DoesNotHideAnotherAccount()
+    {
+        var monitor = CreateMonitor();
+
+        for (var i = 0; i < 10; i++) monitor.RecordFailure(Account, $"10.0.0.{i}");
+        for (var i = 0; i < 10; i++) monitor.RecordFailure("tech@fixtrack.local", $"10.0.1.{i}");
+
+        Assert.Equal(2, _notifier.Alerts.Count);
+        Assert.Contains("tech@fixtrack.local", _notifier.Alerts[1].Text);
     }
 
     [Fact]
@@ -72,7 +143,7 @@ public sealed class FailedSignInMonitorTests
         var monitor = new FailedSignInMonitor(_time, new ThrowingNotifier(),
             Options.Create(new FailedSignInOptions { Threshold = 1 }), NullLogger<FailedSignInMonitor>.Instance);
 
-        monitor.RecordFailure(null);
+        monitor.RecordFailure(Account, Ip);
     }
 
     private FailedSignInMonitor CreateMonitor() =>
