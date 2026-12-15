@@ -7,6 +7,7 @@ import { useFeedback } from '../feedback/FeedbackContext'
 import { CaseActionDialog } from './CaseActionDialog'
 import type { CaseAction } from './CaseActionDialog'
 import { CaseAssessmentSection } from './CaseAssessmentSection'
+import { CaseEvidenceSection } from './CaseEvidenceSection'
 import {
   caseEditorRoles, casePath, deviceCategoryLabels, formatDate, formatDateTime, outcomeLabels, statusLabels,
 } from './caseFields'
@@ -99,6 +100,8 @@ function CaseDetails({ id }: { id: string }) {
           </Paper>
 
           <CaseAssessmentSection record={record} role={role} mutation={assessmentMutation} onUpdate={replace} />
+
+          <CaseEvidenceSection caseId={id} role={role} open={open} />
 
           <Paper component="section" variant="outlined" sx={{ p: 2.5 }}>
             <Typography component="h2" variant="h6">Status history</Typography>

@@ -14,6 +14,8 @@ public sealed class FixTrackDbContext(DbContextOptions<FixTrackDbContext> option
 
     public DbSet<StatusChange> StatusChanges => Set<StatusChange>();
 
+    public DbSet<CaseEvidence> Evidence => Set<CaseEvidence>();
+
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
         configurationBuilder.Properties<UserRole>().HaveConversion<string>().HaveMaxLength(32);

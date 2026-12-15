@@ -52,7 +52,7 @@ public sealed class AuthController(
 
         if (user is null || result == PasswordVerificationResult.Failed)
         {
-            failedSignIns.RecordFailure(HttpContext.Connection.RemoteIpAddress?.ToString());
+            failedSignIns.RecordFailure(email, HttpContext.Connection.RemoteIpAddress?.ToString());
             return Unauthorized(ApiErrors.Unauthorized(InvalidCredentialsMessage));
         }
 

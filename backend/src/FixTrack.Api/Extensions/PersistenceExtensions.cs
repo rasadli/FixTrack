@@ -19,6 +19,7 @@ public static class PersistenceExtensions
         services.AddScoped<DatabaseSeeder>();
         services.AddScoped<ICaseService, CaseService>();
         services.AddScoped<IAssessmentService, AssessmentService>();
+        services.AddScoped<IEvidenceService, EvidenceService>();
         services.AddScoped<IDashboardService, DashboardService>();
 
         services.AddDbContext<FixTrackDbContext>((provider, options) =>

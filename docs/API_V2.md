@@ -35,10 +35,14 @@ Auth: `Authorization: Bearer <JWT>`. Roles: `FrontDesk`, `Technician`, `Manager`
 | POST | `/api/v1/cases` | FrontDesk, Manager | create (FR-02) → `201` with the full case |
 | GET | `/api/v1/cases/{id}` | any staff | full case incl. `statusHistory`, `assessment`, `aiPrediction`, `review` |
 | PUT | `/api/v1/cases/{id}` | FrontDesk, Manager | edit customer/device/issue/type/assigned technician (replaces these fields) |
-| DELETE | `/api/v1/cases/{id}` | Manager | delete with its history, assessment, prediction and review → `data: null` |
+| DELETE | `/api/v1/cases/{id}` | Manager | delete with its history, assessment, prediction, review and evidence → `data: null` |
 | POST | `/api/v1/cases/{id}/status` | any staff | `{ status, note? }` → appends history entry with user + time (FR-03) |
 | PUT | `/api/v1/cases/{id}/assessment` | Technician, Manager | technician estimate; calls the AI service and flags it (FR-04, FR-09–12) |
 | POST | `/api/v1/cases/{id}/review` | Manager | `{ decision: "Approved" \| "Rejected", note }` for flagged estimates (FR-13) |
+| GET | `/api/v1/cases/{id}/evidence` | any staff | evidence files of the case, oldest first, without the file content |
+| POST | `/api/v1/cases/{id}/evidence` | any staff | `multipart/form-data` with `file` and optional `note` → `201` with the evidence entry |
+| GET | `/api/v1/cases/{id}/evidence/{evidenceId}/file` | any staff | the file itself (`image/jpeg`, `image/png` or `application/pdf`) |
+| DELETE | `/api/v1/cases/{id}/evidence/{evidenceId}` | Manager | delete one evidence file → `data: null` |
 | POST | `/api/v1/cases/{id}/close` | FrontDesk, Manager | `{ outcome, completedAt? }` → sets `closedAt`, status `Closed` (FR-07) |
 | GET | `/api/v1/dashboard` | Manager | counts and lists for the manager (FR-08) |
 | GET | `/api/v1/public/track/{trackingCode}` | anonymous | case status for customers — **no customer data, no staff names** (FR-06) |
@@ -151,6 +155,18 @@ What happens:
 6. Saving again replaces the assessment and prediction and removes an earlier manager review.
 
 `POST /cases/{id}/review`: `decision` required, `note` 5–1000 characters. Only for a flagged estimate without a review, otherwise `409`. `Approved` → message `Estimate approved.`; `Rejected` → `Estimate rejected. The technician needs to submit a new assessment.`
+
+## Evidence
+
+Photos and documents for a case, such as the device's condition at intake, a damaged part or a warranty receipt. Staff only; the public tracking response never includes evidence.
+
+Entry: `{ "id", "fileName", "contentType", "sizeBytes", "note", "uploadedBy": { "id", "name" }, "uploadedAt" }`.
+
+- `file` is required: JPEG, PNG or PDF, up to 5 MB. The type is detected from the file's first bytes, not from its name or the browser's `Content-Type`; anything else is `400` on `file`.
+- `note` is optional, up to 500 characters. The file name is reduced to its last path segment, up to 200 characters.
+- A closed case cannot receive new evidence, and a case holds at most 20 files: `409 CONFLICT`.
+- Unknown case → `404` (`Case not found.`); unknown evidence → `404` (`Evidence not found.`). A non-multipart body → `415`.
+- Files are served with `X-Content-Type-Options: nosniff`. Messages: `Evidence retrieved.`, `Evidence added.`, `Evidence deleted.`
 
 ## Dashboard
 

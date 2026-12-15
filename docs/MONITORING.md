@@ -32,7 +32,7 @@ Eight metrics across three categories. Every alert goes to the team's Telegram g
 | System | Backend availability (`/health`) | 3 failed checks in a row | Same reason: without the backend no one can sign in or work on cases. | Kuma |
 | System | Database connection (`/health/db`) | 3 failed checks in a row (HTTP 503) | Same reason, and it tells the team the problem is PostgreSQL, not the backend process. | Kuma |
 | System | Backend response time | over 2 s, 3 times in a row | The health endpoint normally answers in milliseconds; 2 s means users already wait noticeably on every page. | Kuma |
-| Business | Failed sign-ins | 10 within 5 minutes (any accounts), at most one alert per 5 minutes | Staff who mistype a password fail only a few times; 10 in 5 minutes looks like password guessing, and the quiet window prevents flooding the chat. | Backend `[SECURITY]` |
+| Business | Failed sign-ins | 10 within 5 minutes for the same account or from the same IP, at most one alert per account or IP per 5 minutes | Staff who mistype a password fail only a few times; 10 in 5 minutes on one account or from one client looks like password guessing, and the quiet window prevents flooding the chat. | Backend `[SECURITY]` |
 | Business | Estimate outside the AI range | every flagged estimate | The AI range covers about 8 of 10 normal repairs, so an estimate outside it is unusual and must be approved before the customer sees the cost. | Backend `[REVIEW]` |
 | AI | AI service availability (`/health`) | 3 failed checks in a row | Same reason as the other availability checks; while it is down, no estimate is checked. | Kuma |
 | AI | AI fallback (no valid answer within 5 s, an error or an invalid range) | every fallback | Each fallback means a technician's estimate was saved without an AI check; 5 s is the longest a technician should wait while saving. | Backend `[AI]` |
@@ -40,7 +40,7 @@ Eight metrics across three categories. Every alert goes to the team's Telegram g
 Each message carries the metric, value and threshold:
 
 - **Kuma** sends the monitor's friendly name (metric and threshold, e.g. "response time exceeded two seconds"), the state (🔴 Down or ✅ Up) and the result of the failed check (the value, e.g. `timeout of 2000ms exceeded` or `Request failed with status code 503`).
-- **`[SECURITY]`**: `Failed sign-ins: 10 in the last 5 minutes (threshold: 10 in 5 minutes).`
+- **`[SECURITY]`**: `Failed sign-ins for account manager@fixtrack.local: 10 in the last 5 minutes (threshold: 10 in 5 minutes).` (or `for IP 172.18.0.1` when one client tries many accounts)
 - **`[REVIEW]`**: the tracking code, the estimate, the AI range and the reasons, e.g. `Estimate: 300.00 AZN, 3 days; AI range: 108.23–187.89 AZN, 2.2–4.2 days. Reasons: COST_ABOVE_RANGE.`
 - **`[AI]`**: the tracking code and `AI fallbacks: 1 (threshold: every fallback is reported).`
 
@@ -54,7 +54,7 @@ Each message carries the metric, value and threshold:
 | Backend response time over 2 s | 1. Check whether the backend or database monitor is also failing. 2. Run `docker stats --no-stream` for CPU and memory. 3. Look for slow or failing requests in `docker compose logs --tail 100 backend`. 4. Restart the backend if it does not recover. |
 | AI service unavailable | 1. Tell technicians that estimates are saved without an AI check for now. 2. Read `docker compose logs --tail 50 ai-service` (for example, a missing model file). 3. Run `docker compose up -d ai-service`. 4. Wait for ✅ Up, then ask the manager to look at estimates saved during the outage. |
 | `[AI]` fallback | 1. Check the AI monitor in Kuma; if it is Down, follow the step above. 2. If the AI is Up, look for `AI service` warnings in `docker compose logs backend` (slow or invalid answers). 3. Ask the technician to save the assessment again once the AI works, so it gets a range. |
-| `[SECURITY]` failed sign-ins | 1. Read the backend warnings for the source addresses: `docker compose logs --since 10m backend`. 2. Ask staff whether someone forgot a password. 3. If not, treat it as an attack: change the affected passwords and block the address at the network level. |
+| `[SECURITY]` failed sign-ins | 1. The alert names the account or IP; read the backend warnings for the other details: `docker compose logs --since 10m backend`. 2. Ask staff whether someone forgot a password. 3. If not, treat it as an attack: change the affected passwords and block the address at the network level. |
 | `[REVIEW]` estimate outside range | 1. The manager signs in and opens the case from **Needs review** on the dashboard. 2. They compare the estimate, the AI range and the technician's explanation. 3. They approve or reject it with a note. A rejected estimate goes back to the technician. |
 
 ## Connect Telegram

@@ -13,16 +13,18 @@ Five use cases cover the main work of the service center. Each one appears in th
 ## UC-1 Register a device case
 
 - **Actor:** Front desk (`frontdesk@fixtrack.local`). A manager can do the same.
-- **Goal:** Record a repair, warranty or return request and give the customer a tracking code.
+- **Goal:** Record a repair, warranty or return request, keep evidence of the device's condition, and give the customer a tracking code.
 - **Main steps:**
   1. The front desk signs in and opens **New case**.
   2. They enter the case type, customer name and phone, device category and model, the issue, and optionally a technician.
   3. The frontend sends `POST /api/v1/cases`. The backend validates every field, normalizes the phone number and creates a random tracking code such as `FT-84A2` that is checked to be unique.
   4. The case is stored with status **Received**, and the first status-history entry records who created it and when.
+  5. On the case page, under **Evidence**, they upload a photo of the device with a note (`POST /api/v1/cases/{id}/evidence`). The photo is stored with the case, the user and the time.
 - **Alternative and error paths:**
   - A field is invalid (e.g. the phone has fewer than 7 digits or the issue is too short): **400**, and the form highlights each field with its message. Nothing is saved.
   - A technician tries to create a case: the menu item is hidden, and the API answers **403**.
-- **Result:** The case is in the list with its tracking code, which the customer receives.
+  - The evidence file is not a JPEG, PNG or PDF, or is over 5 MB: **400**, and the form shows the message. A closed case cannot receive evidence: **409**.
+- **Result:** The case is in the list with its tracking code, which the customer receives, and its evidence is visible to staff.
 
 ## UC-2 Assess a case with the AI check
 
