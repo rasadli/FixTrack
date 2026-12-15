@@ -8,8 +8,6 @@ This page lists the AI tools the team used, where they were used, and how the ou
 
 > This is not part of the product's AI feature. The repair estimate model in `ai-service/` is our own scikit-learn model trained on simulated data; it calls no external AI service.
 
-<!-- Replace each section below with the member's output from the AI-disclosure prompt. -->
-
 ### Rashad Asadli — backend and database
 
 | AI tool | Where it was used | How the output was checked |
@@ -31,11 +29,15 @@ This page lists the AI tools the team used, where they were used, and how the ou
 **Own work:** I worked through and debugged the AI-suggested code to understand how the flow worked. I shared no secrets or personal data with either tool.
 **Example of a corrected AI mistake:** None noted.
 
-### Faig Almuradli — AI service, Docker and monitoring
+### Faig Almuradli — AI Service and Monitoring
 
 | AI tool | Where it was used | How the output was checked |
 |---|---|---|
-| _to fill in_ | _to fill in_ | _to fill in_ |
+| OpenAI Codex | AI service implementation, model selection assistance and training code | Ran automated AI service tests. |
+| OpenAI Codex | Uptime Kuma setup and outage drills | Stopped and restarted Docker services to verify outage detection and recovery. |
+| OpenAI Codex | Backend Telegram alert testing | Confirmed that both security and manager-review notifications arrived in Telegram. |
+| OpenAI Codex | Git commit message suggestions | Reviewed each suggestion and used it when satisfactory. |
 
-**Own work:** _to fill in_
-**Example of a corrected AI mistake:** _to fill in_
+**Own work:** I configured Uptime Kuma with Codex guidance, performed outage drills, verified Telegram notifications and ran automated AI service tests. I also reviewed and selected commit messages myself.
+
+**Example of a corrected AI mistake:** None noted.
