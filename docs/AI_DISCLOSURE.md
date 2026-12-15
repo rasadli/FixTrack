@@ -21,14 +21,15 @@ This page lists the AI tools the team used, where they were used, and how the ou
 **Own work:** I designed the layered architecture, the API and AI service contracts with the team, and the business rules: roles, statuses, the AI flag rule, the explanation requirement and the data hidden on the public page. I reviewed and merged every pull request.
 **Example of a corrected AI mistake:** The AI described the database as having CHECK constraints; checking the migration showed it has primary keys, foreign keys, unique, NOT NULL and length constraints but no CHECK constraints, so the claim was corrected before it reached the README.
 
-### Khavar Jabbarli — frontend
+### Khavar Jabbarli — Frontend
 
 | AI tool | Where it was used | How the output was checked |
 |---|---|---|
-| _to fill in_ | _to fill in_ | _to fill in_ |
+| ChatGPT | Helped explain the React implementation of the repair assessment and manager review flow. | I tried the flow in the browser and ran the frontend tests. |
+| Codex | Helped with the same repair assessment and manager review flow. | I checked the flow in the browser and ran frontend tests covering form resubmission when the API asks for an explanation. |
 
-**Own work:** _to fill in_
-**Example of a corrected AI mistake:** _to fill in_
+**Own work:** I worked through and debugged the AI-suggested code to understand how the flow worked. I shared no secrets or personal data with either tool.
+**Example of a corrected AI mistake:** None noted.
 
 ### Faig Almuradli — AI service, Docker and monitoring
 
