@@ -37,7 +37,7 @@ Front-desk staff register a device and give the customer a tracking code. Techni
 | **Manager** | Everything above, plus the dashboard (open, overdue, needs review), approving or rejecting flagged estimates, and deleting cases |
 | **Customer** (no account) | Check status, estimated completion date and approved cost with the tracking code |
 
-Every status change is stored with the user and the time. Cases can be searched by tracking code, customer name, phone, email or device, and filtered by status.
+Every status change is stored with the user and the time. Staff can attach evidence to a case (photos of the device's condition, damaged parts, receipts or warranty papers; JPEG, PNG or PDF up to 5 MB); customers never see it. Cases can be searched by tracking code, customer name, phone, email or device, and filtered by status.
 
 ## 2. Architecture
 
@@ -78,7 +78,7 @@ The browser talks to the backend directly (CORS allows the frontend origins). Th
 
 ### Database design
 
-Six PostgreSQL tables, created by EF Core migrations. Every table has a primary key; foreign keys connect cases to users and to their history, assessment, AI prediction and review. Tracking codes and emails are unique, required columns are `NOT NULL`, text columns have length limits, and enums are stored as readable strings.
+Seven PostgreSQL tables, created by EF Core migrations. Every table has a primary key; foreign keys connect cases to users and to their history, assessment, AI prediction, review and evidence files. Tracking codes and emails are unique, required columns are `NOT NULL`, text columns have length limits, and enums are stored as readable strings.
 
 ```mermaid
 erDiagram
@@ -87,10 +87,12 @@ erDiagram
     users ||--o{ status_changes : "changes (changed_by_id)"
     users ||--o{ case_assessments : "assesses (assessed_by_id)"
     users ||--o{ manager_reviews : "reviews (reviewed_by_id)"
+    users ||--o{ case_evidence : "uploads (uploaded_by_id)"
     cases ||--|{ status_changes : "has history"
     cases ||--o| case_assessments : "has"
     cases ||--o| ai_predictions : "has"
     cases ||--o| manager_reviews : "has"
+    cases ||--o{ case_evidence : "has evidence"
 
     users {
         uuid id PK
@@ -159,9 +161,20 @@ erDiagram
         uuid reviewed_by_id FK
         timestamptz reviewed_at
     }
+    case_evidence {
+        uuid id PK
+        uuid case_id FK
+        string file_name
+        string content_type
+        bigint size_bytes
+        bytea data
+        string note
+        uuid uploaded_by_id FK
+        timestamptz uploaded_at
+    }
 ```
 
-Deleting a case also deletes its history, assessment, prediction and review (cascade). A user who created, assessed or reviewed a case cannot be deleted (restrict); removing a technician only clears the assignment (set null).
+Deleting a case also deletes its history, assessment, prediction, review and evidence (cascade). A user who created, assessed or reviewed a case or uploaded evidence cannot be deleted (restrict); removing a technician only clears the assignment (set null).
 
 ### Main sequence: a technician saves an assessment
 
@@ -216,6 +229,10 @@ All endpoints are under `/api/v1` and return the same JSON envelope (`success`, 
 | `POST /cases/{id}/close` | front desk, manager | Close with an outcome |
 | `PUT /cases/{id}/assessment` | technician, manager | Save the assessment and check it with the AI |
 | `POST /cases/{id}/review` | manager | Approve or reject a flagged estimate |
+| `GET /cases/{id}/evidence` | staff | List the case's evidence files |
+| `POST /cases/{id}/evidence` | staff | Upload a photo or PDF (multipart `file`, optional `note`); not on closed cases |
+| `GET /cases/{id}/evidence/{evidenceId}/file` | staff | Download an evidence file |
+| `DELETE /cases/{id}/evidence/{evidenceId}` | manager | Delete an evidence file |
 | `GET /dashboard` | manager | Open, overdue, needs review, counts by status |
 | `GET /users?role=Technician` | front desk, manager | Technicians for the assign list |
 | `GET /public/track/{code}` | anyone (30 per minute) | Public case status without personal data |
@@ -292,13 +309,13 @@ The seven demo cases cover every state the dashboard shows. Their dates are rela
 
 The steps follow the five use cases in [`docs/USE_CASES.md`](docs/USE_CASES.md).
 
-1. Open http://localhost:3000 and sign in as **`frontdesk@fixtrack.local`**. Create a case, assign *Tural Mammadli* and note the tracking code.
+1. Open http://localhost:3000 and sign in as **`frontdesk@fixtrack.local`**. Create a case, assign *Tural Mammadli* and note the tracking code. Under **Evidence**, upload a photo of the device with a note.
 2. Sign in as **`tech1@fixtrack.local`**. The case list shows "assigned to me". Open the new case, change the status to *Diagnosing*, and save an assessment. The page shows the technician's estimate next to the AI range.
 3. Save it again with a cost far above the range: the explanation field becomes required. Add an explanation and save — the estimate is **flagged** and a `[REVIEW]` alert is sent.
 4. Sign in as **`manager@fixtrack.local`**. The dashboard shows open, overdue and needs-review counts, the status chart and the flagged case. Approve it with a note.
 5. As the technician, move the case to *Ready for pickup*; as front desk, close it with the outcome *Repaired*.
 6. Sign out and open **Track a case** with the tracking code: status, dates, approved cost and timeline, without customer data or staff names.
-7. Enter a wrong password 10 times within 5 minutes: a `[SECURITY]` alert is sent.
+7. Enter a wrong password for the same account 10 times within 5 minutes: a `[SECURITY]` alert naming that account is sent.
 8. Run `docker compose stop ai-service`: new assessments are still saved with the message "AI estimate is unavailable" and an `[AI]` fallback alert, and Uptime Kuma reports `[CRITICAL] FixTrack AI service is unavailable.` within about three minutes. Start it again with `docker compose start ai-service`.
 
 ## 6. Requirements coverage
@@ -320,7 +337,8 @@ Requirements from the project proposal (*Project Proposal, Group 9*):
 | FR-11 | Flag technician estimates outside the AI range | backend flag rule with reasons (`COST_ABOVE_RANGE`, …); highlighted in the UI |
 | FR-12 | Explanation required for flagged estimates | backend returns 400 on `explanation`; UI makes the field required |
 | FR-13 | Store predictions, estimates, manager decisions and results | `ai_predictions`, `case_assessments`, `manager_reviews` tables; `POST /api/v1/cases/{id}/review`; evaluation in [`docs/AI_SERVICE.md`](docs/AI_SERVICE.md) |
-| Monitoring | Health monitoring and Telegram alerts | Uptime Kuma (5 monitors), backend `[SECURITY]` and `[REVIEW]` alerts |
+| Evidence | Evidence tracking from the proposal overview | `case_evidence` table; `/api/v1/cases/{id}/evidence` endpoints; Evidence section on the case page |
+| Monitoring | Health monitoring and Telegram alerts | Uptime Kuma (5 monitors), backend `[SECURITY]`, `[REVIEW]` and `[AI]` alerts |
 
 If the AI service is down or slow, the assessment is still saved without a range and is not flagged, so the shop keeps working.
 
@@ -333,7 +351,7 @@ If the AI service is down or slow, the assessment is still saved without a range
 | `[CRITICAL] FixTrack database connection failed.` | Uptime Kuma | backend `/health/db` fails 3 checks |
 | `[WARNING] FixTrack backend response time exceeded two seconds.` | Uptime Kuma | 3 slow checks |
 | `[CRITICAL] FixTrack AI service is unavailable.` | Uptime Kuma | AI `/health` fails 3 checks |
-| `[SECURITY] Repeated failed sign-ins were detected.` with the count and threshold | backend | 10 wrong passwords (any accounts) within 5 minutes; at most one per 5 minutes |
+| `[SECURITY] Repeated failed sign-ins were detected.` with the count and threshold | backend | 10 wrong passwords for the same account or from the same IP within 5 minutes; at most one per account or IP per 5 minutes |
 | `[REVIEW] Case FT-xxxx has an estimate outside the AI range and requires manager review.` with the estimate, AI range and reasons | backend | a flagged estimate is saved |
 | `[AI] Case FT-xxxx was assessed without an AI range because the AI service gave no valid answer.` | backend | an assessment falls back because the AI is down, slower than 5 s or invalid |
 
@@ -343,8 +361,8 @@ Uptime Kuma is set up in its web UI; [`docs/MONITORING.md`](docs/MONITORING.md) 
 
 | Part | Command | What is covered |
 |---|---|---|
-| Backend | `dotnet test backend/FixTrack.slnx` (needs Docker: tests start their own PostgreSQL) | 164 tests: domain rules, database, auth and roles, every endpoint, validation, AI client failures, alerts and Telegram sending |
-| Frontend | in `frontend/`: `npm ci`, `npm test`, `npm run lint`, `npm run build` | 21 tests: sign-in and sessions, role guards, public tracking, case list filters, create/edit forms, status/close/delete, AI explanation flow, dashboard |
+| Backend | `dotnet test backend/FixTrack.slnx` (needs Docker: tests start their own PostgreSQL) | 184 tests: domain rules, database, auth and roles, every endpoint, validation, evidence uploads, AI client failures, alerts and Telegram sending |
+| Frontend | in `frontend/`: `npm ci`, `npm test`, `npm run lint`, `npm run build` | 23 tests: sign-in and sessions, role guards, public tracking, case list filters, create/edit forms, status/close/delete, AI explanation flow, dashboard, evidence upload and delete |
 | AI service | `docker compose run --rm --no-deps ai-service python -m pytest -q -p no:cacheprovider` | 11 tests: health, predictions, validation, high workloads, expected effects, model unavailable |
 | AI model | `docker compose run --rm --no-deps ai-service python -m training.evaluate` | interval coverage and MAE on held-out simulated cases |
 
@@ -388,6 +406,7 @@ docker-compose.yml  all five services
 - Every API endpoint except sign-in, public tracking and health checks requires a token, and each action checks the user's role; 401 and 403 responses use the standard error envelope.
 - The public tracking page shows no customer data or staff names and is rate-limited (30 lookups per minute per address) so tracking codes cannot be guessed in bulk.
 - Secrets live only in `.env`, which git ignores; the Telegram bot token is never written to logs.
+- Evidence files are checked by their content (JPEG, PNG or PDF, up to 5 MB), not by the name the browser sends, and are served only to signed-in staff with `X-Content-Type-Options: nosniff`.
 - Containers run as non-root users; PostgreSQL is reachable only inside the Docker network.
 
 ## 12. Limitations

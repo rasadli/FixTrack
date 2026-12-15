@@ -130,6 +130,16 @@ export interface StatusChangeResponse {
   changedAt: string
 }
 
+export interface EvidenceResponse {
+  id: string
+  fileName: string
+  contentType: string
+  sizeBytes: number
+  note: string | null
+  uploadedBy: PersonRef
+  uploadedAt: string
+}
+
 export interface AssessmentRequest {
   diagnosis: string
   repairNotes?: string | null

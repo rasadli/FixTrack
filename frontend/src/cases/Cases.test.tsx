@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, expect, it, vi } from 'vitest'
 import { App } from '../App'
-import type { AssessmentResponse, CaseResponse, DashboardResponse, Role, UserResponse } from '../api/types'
+import type { AssessmentResponse, CaseResponse, DashboardResponse, EvidenceResponse, Role, UserResponse } from '../api/types'
 
 const technician: UserResponse = { id: 'tech-id', name: 'Demo Technician', email: 'tech@example.test', role: 'Technician' }
 const record: CaseResponse = {
@@ -421,4 +421,73 @@ it('shows manager dashboard counts and status totals from the server and links t
 
   await user.click(within(screen.getByRole('region', { name: 'Recent cases' })).getByRole('link', { name: record.trackingCode }))
   expect(await screen.findByRole('heading', { name: record.trackingCode })).toBeTruthy()
+})
+
+it('lists case evidence, uploads a photo with a note and lets only a manager delete it', async () => {
+  const photo: EvidenceResponse = {
+    id: 'evidence-id',
+    fileName: 'screen.png',
+    contentType: 'image/png',
+    sizeBytes: 2048,
+    note: 'Cracked screen at intake',
+    uploadedBy: { id: 'tech-id', name: 'Demo Technician' },
+    uploadedAt: '2024-12-01T10:00:00Z',
+  }
+  let evidence: EvidenceResponse[] = []
+  const uploads: FormData[] = []
+  const deletions: string[] = []
+  renderCases(`/cases/${record.id}`, 'Manager', (url, options) => {
+    if (url.pathname === `${caseRoute}/evidence/${photo.id}/file`) return new Response(new Blob(['png'], { type: 'image/png' }))
+    if (url.pathname === `${caseRoute}/evidence` && options.method === 'POST') {
+      uploads.push(options.body as FormData)
+      evidence = [photo]
+      return ok(photo, 'Evidence added.', 201)
+    }
+    if (url.pathname === `${caseRoute}/evidence/${photo.id}` && options.method === 'DELETE') {
+      deletions.push(url.pathname)
+      evidence = []
+      return ok(null, 'Evidence deleted.')
+    }
+    if (url.pathname === `${caseRoute}/evidence`) return ok(evidence, 'Evidence retrieved.')
+    return ok(record)
+  })
+  vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:evidence', revokeObjectURL: () => undefined }))
+  const user = userEvent.setup()
+
+  const section = within(await screen.findByRole('region', { name: 'Evidence' }))
+  expect(await section.findByText('No evidence yet.')).toBeTruthy()
+
+  const file = new File(['png'], 'screen.png', { type: 'image/png' })
+  await user.upload(section.getByLabelText('Evidence file'), file)
+  await user.type(section.getByRole('textbox', { name: 'Note (optional)' }), 'Cracked screen at intake')
+  await user.click(section.getByRole('button', { name: 'Upload' }))
+
+  expect(await screen.findByText('Evidence added.')).toBeTruthy()
+  expect(await section.findByText('Cracked screen at intake')).toBeTruthy()
+  expect(uploads).toHaveLength(1)
+  expect((uploads[0].get('file') as File).name).toBe('screen.png')
+  expect(uploads[0].get('note')).toBe('Cracked screen at intake')
+
+  await user.click(section.getByRole('button', { name: 'Delete' }))
+  expect(await screen.findByText('Evidence deleted.')).toBeTruthy()
+  expect(deletions).toEqual([`${caseRoute}/evidence/${photo.id}`])
+  expect(await section.findByText('No evidence yet.')).toBeTruthy()
+})
+
+it('hides evidence deletion from technicians and rejects files over 5 MB before uploading', async () => {
+  const fetchApi = renderCases(`/cases/${record.id}`, 'Technician', (url) =>
+    url.pathname === `${caseRoute}/evidence` ? ok([], 'Evidence retrieved.') : ok(record))
+  const user = userEvent.setup()
+
+  const section = within(await screen.findByRole('region', { name: 'Evidence' }))
+  await section.findByText('No evidence yet.')
+  const big = new File(['x'], 'big.png', { type: 'image/png' })
+  Object.defineProperty(big, 'size', { value: 5 * 1024 * 1024 + 1 })
+  await user.upload(section.getByLabelText('Evidence file'), big)
+  expect(section.getByText('The file must be at most 5 MB.')).toBeTruthy()
+
+  const calls = fetchApi.mock.calls.length
+  await user.click(section.getByRole('button', { name: 'Upload' }))
+  expect(fetchApi.mock.calls.length).toBe(calls)
+  expect(section.queryByRole('button', { name: 'Delete' })).toBeNull()
 })

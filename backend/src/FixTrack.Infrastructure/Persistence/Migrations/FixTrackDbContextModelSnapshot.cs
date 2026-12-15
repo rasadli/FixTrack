@@ -138,6 +138,63 @@ namespace FixTrack.Infrastructure.Persistence.Migrations
                     b.ToTable("case_assessments", (string)null);
                 });
 
+            modelBuilder.Entity("FixTrack.Domain.Cases.CaseEvidence", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CaseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("case_id");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("content_type");
+
+                    b.Property<byte[]>("Data")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("data");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("file_name");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("note");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("size_bytes");
+
+                    b.Property<DateTimeOffset>("UploadedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("uploaded_at");
+
+                    b.Property<Guid>("UploadedById")
+                        .HasColumnType("uuid")
+                        .HasColumnName("uploaded_by_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_case_evidence");
+
+                    b.HasIndex("UploadedById")
+                        .HasDatabaseName("ix_case_evidence_uploaded_by_id");
+
+                    b.HasIndex("CaseId", "UploadedAt")
+                        .HasDatabaseName("ix_case_evidence_case_id_uploaded_at");
+
+                    b.ToTable("case_evidence", (string)null);
+                });
+
             modelBuilder.Entity("FixTrack.Domain.Cases.ManagerReview", b =>
                 {
                     b.Property<Guid>("CaseId")
@@ -404,6 +461,25 @@ namespace FixTrack.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_case_assessments_cases_case_id");
 
                     b.Navigation("AssessedBy");
+                });
+
+            modelBuilder.Entity("FixTrack.Domain.Cases.CaseEvidence", b =>
+                {
+                    b.HasOne("FixTrack.Domain.Cases.RepairCase", null)
+                        .WithMany()
+                        .HasForeignKey("CaseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_case_evidence_cases_case_id");
+
+                    b.HasOne("FixTrack.Domain.Users.User", "UploadedBy")
+                        .WithMany()
+                        .HasForeignKey("UploadedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_case_evidence_users_uploaded_by_id");
+
+                    b.Navigation("UploadedBy");
                 });
 
             modelBuilder.Entity("FixTrack.Domain.Cases.ManagerReview", b =>
