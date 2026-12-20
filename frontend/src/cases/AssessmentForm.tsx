@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Box, Button, Chip, Stack, TextField, Typography } from '@mui/material'
 import type { ApiResult, AssessmentRequest, CaseResponse, FieldError } from '../api/types'
@@ -25,11 +25,14 @@ export function AssessmentForm({ record, mutation, onSave, onCancel }: Assessmen
   const [parts, setParts] = useState(assessment?.partsNeeded ?? [])
   const [partDraft, setPartDraft] = useState('')
   const [partError, setPartError] = useState('')
-  const [explanationRequired, setExplanationRequired] = useState(false)
+  // The AI range depends on these inputs, so a refused estimate only stays refused while they are unchanged.
+  const sentEstimate = useRef('')
+  const [refusedEstimate, setRefusedEstimate] = useState<string | null>(null)
+  const explanationRequired = refusedEstimate !== null
 
   useEffect(() => {
     if (problem?.status === 400 && fieldMessage(problem.details, 'explanation')) {
-      setExplanationRequired(true)
+      setRefusedEstimate(sentEstimate.current)
     }
   }, [problem])
 
@@ -77,6 +80,8 @@ export function AssessmentForm({ record, mutation, onSave, onCancel }: Assessmen
     const estimatedCompletionDate = formText(form, 'estimatedCompletionDate')
     const explanation = formText(form, 'explanation')
     const partsNeeded = collectParts()
+    const estimateKey = JSON.stringify([diagnosis, partsNeeded, available, cost, days])
+    const explanationNeeded = refusedEstimate === estimateKey
 
     const errors: FieldError[] = []
     if (diagnosis.length < 5 || diagnosis.length > 1000) {
@@ -96,10 +101,10 @@ export function AssessmentForm({ record, mutation, onSave, onCancel }: Assessmen
     if (estimatedCompletionDate && (estimatedCompletionDate < today || estimatedCompletionDate > maxDate)) {
       errors.push({ field: 'estimatedCompletionDate', message: 'Choose a date from today through 365 days from now.' })
     }
-    if (explanation.length > 1000 || (explanationRequired && explanation.length < 20)) {
+    if (explanation.length > 1000 || (explanationNeeded && explanation.length < 20)) {
       errors.push({
         field: 'explanation',
-        message: explanationRequired ? 'Enter an explanation of 20–1000 characters.' : 'Use at most 1000 characters.',
+        message: explanationNeeded ? 'Enter an explanation of 20–1000 characters.' : 'Use at most 1000 characters.',
       })
     }
     if (errors.length > 0 || !partsNeeded) {
@@ -117,6 +122,8 @@ export function AssessmentForm({ record, mutation, onSave, onCancel }: Assessmen
       estimatedCompletionDate: estimatedCompletionDate || null,
       explanation: explanation || null,
     }
+    sentEstimate.current = estimateKey
+    if (!explanationNeeded) setRefusedEstimate(null)
     const result = await submit<CaseResponse>(`${casePath(record.id)}/assessment`, 'PUT', body)
     if (result) onSave(result)
   }
