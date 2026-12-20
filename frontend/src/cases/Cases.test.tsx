@@ -329,6 +329,40 @@ it('requires the AI explanation after a 400 and preserves the assessment for res
   ])
 })
 
+it('lets the backend decide again once the refused estimate is changed', async () => {
+  const sent: { estimatedCost: number, explanation: string | null }[] = []
+  renderCases(`/cases/${record.id}`, 'Technician', (url, options) => {
+    if (url.pathname !== `${caseRoute}/assessment` || options.method !== 'PUT') {
+      return ok({ ...record, estimatedCompletionDate: null })
+    }
+    sent.push(JSON.parse(String(options.body)))
+    if (sent.length === 1) {
+      return Response.json({
+        success: false, error: {
+          code: 'VALIDATION_ERROR', message: 'Invalid request.',
+          details: [{ field: 'explanation', message: 'Explanation is required because the estimate is outside the AI range.' }],
+        },
+      }, { status: 400 })
+    }
+    return ok(flaggedCase, 'Assessment saved.')
+  })
+  const user = userEvent.setup()
+  await user.click(await screen.findByRole('button', { name: 'Add assessment' }))
+  await user.type(screen.getByRole('textbox', { name: 'Diagnosis' }), assessment.diagnosis)
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Parts availability' }), 'true')
+  const cost = screen.getByRole('spinbutton', { name: 'Estimated cost (AZN)' })
+  await user.type(cost, '195')
+  await user.type(screen.getByRole('spinbutton', { name: 'Estimated days' }), '3')
+  await user.click(screen.getByRole('button', { name: 'Save assessment' }))
+  expect(((await screen.findByRole('textbox', { name: 'Explanation' })) as HTMLTextAreaElement).required).toBe(true)
+
+  await user.clear(cost)
+  await user.type(cost, '120')
+  await user.click(screen.getByRole('button', { name: 'Save assessment' }))
+  expect(await screen.findByText('Assessment saved.')).toBeTruthy()
+  expect(sent.map(({ estimatedCost, explanation }) => [estimatedCost, explanation])).toEqual([[195, null], [120, null]])
+})
+
 it('shows the informational response when the assessment saves without AI', async () => {
   const saved = { ...assessment, flagged: false, flagReasons: [], estimatedCost: 0, estimatedDays: 0 }
   let sent: unknown
